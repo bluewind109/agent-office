@@ -16,6 +16,7 @@ button,select,input,textarea{font-family:inherit}
 h2,h3{text-wrap:balance}
 button,select,input,textarea{font-size:16px;color:var(--paper);background:#223253;border:2px solid var(--line);border-radius:6px;min-height:44px;padding:8px 14px}
 button,select{cursor:pointer;font-size:17px}button:hover,select:hover{border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .main{background:var(--accent);color:#06213a;border-color:var(--accent);font-weight:700}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -48,6 +49,7 @@ header>span,header>button{align-self:end}#time{align-self:end;line-height:44px}
 main{display:grid;grid-template-columns:minmax(0,1fr) 330px;align-items:start;background:var(--panel)}
 aside{padding:18px}
 h2{font-size:22px;margin:0 0 10px;font-weight:700}
+#open-day{width:100%;margin-bottom:16px}
 #list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 #list button{width:100%;display:grid;grid-template-columns:44px minmax(0,1fr);gap:2px 10px;text-align:left;padding:6px 10px;background:none;border-color:transparent;font-family:inherit;font-size:16px;line-height:1.3}
 #list button:hover{border-color:var(--line)}#list button[aria-pressed=true]{background:#223253;border-color:var(--accent)}
@@ -63,6 +65,7 @@ h2{font-size:22px;margin:0 0 10px;font-weight:700}
 <main>
   <agent-office id="office" day="24"></agent-office>
   <aside>
+    <button id="open-day">Daily summary</button>
     <h2>Who is here</h2>
     <ul id="list"></ul>
     <section id="card" hidden>
@@ -102,6 +105,36 @@ small{font-weight:400;color:var(--soft);font-size:14px}
     <div class="row" id="act"><button class="main" type="submit">Hire</button><button type="button" id="cancel">Cancel</button></div>
   </form>
 </dialog>
+<style>
+#day{width:min(720px,calc(100vw - 24px))}
+#day header{padding:0;gap:8px;margin-bottom:14px}#day h2{margin:0;flex:1 1 110px;font-size:26px}#day header button{min-width:44px}
+#figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px 18px;margin:0 0 20px}
+#figs div{display:flex;flex-direction:column}#figs dt{color:var(--soft);font-size:15px;order:2}#figs dd{margin:0;font-size:27px;font-weight:700;line-height:1.2;white-space:nowrap}#figs small{display:block;font-size:15px}
+#day h3{font-size:18px;margin:0 0 8px}
+#bars{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:9px}
+#bars li{display:grid;grid-template-columns:minmax(90px,170px) minmax(0,1fr) auto;gap:2px 12px;align-items:center}
+#bars b{font-weight:400;overflow-wrap:anywhere}#bars i{display:block;height:14px;min-width:3px;background:var(--accent);border-radius:0 4px 4px 0}#bars span{color:var(--soft);font-size:15px;text-align:right}
+#hours{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px;height:96px;align-items:end;border-bottom:1px solid var(--line)}
+#hours button{all:unset;height:100%;display:flex;align-items:end;cursor:default}#hours button i{display:block;width:100%;background:var(--accent);border-radius:3px 3px 0 0}#hours button:hover i,#hours button:focus-visible i{background:#c9e8ff}#hours button:focus-visible{outline:2px solid var(--accent)}
+#ticks{display:grid;grid-template-columns:repeat(4,1fr);color:var(--soft);font-size:14px;margin-bottom:4px}
+#hour-say{margin:0 0 16px;min-height:24px}
+#none{color:var(--soft);margin:8px 0 20px}
+@media(max-width:520px){#bars li{grid-template-columns:minmax(0,1fr) auto}#bars li div{grid-column:1/-1;grid-row:2}}
+</style>
+<dialog id="day" aria-labelledby="day-t">
+  <header><h2 id="day-t"></h2><button id="day-back" aria-label="Earlier day">&lsaquo;</button><button id="day-next" aria-label="Later day">&rsaquo;</button><button id="day-close">Close</button></header>
+  <p id="none" hidden></p>
+  <div id="day-body">
+    <dl id="figs"></dl>
+    <h3>Working time by agent</h3>
+    <ul id="bars"></ul>
+    <h3>Working time by hour</h3>
+    <div id="hours"></div>
+    <div id="ticks" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span></div>
+    <p id="hour-say" role="status"></p>
+  </div>
+  <p id="day-note" style="margin:0;color:var(--soft);font-size:14px"></p>
+</dialog>
 <script src="factory.js"></script>
 <script src="office.js"></script>
 <script>
@@ -114,7 +147,7 @@ small{font-weight:400;color:var(--soft);font-size:14px}
   // ---- list and details
   function render() {
     const all = office.agents, n = s => all.filter(a => s.includes(a.status)).length;
-    const parts = [[n(['working', 'thinking']), 'working'], [n(['waiting']), n(['waiting']) === 1 ? 'needs you' : 'need you'], [n(['error']), 'in trouble'], [n(['idle', 'done']), 'on a break']].filter(p => p[0]);
+    const parts = [[n(['working', 'thinking']), 'working'], [n(['waiting']), n(['waiting']) === 1 ? 'needs you' : 'need you'], [n(['error']), 'in trouble'], [n(['holding']), 'waiting for a helper'], [n(['idle', 'done']), 'on a break']].filter(p => p[0]);
     const line = all.length ? parts.map(p => p.join(' ')).join(', ') : 'Nobody is in yet';
     if ($('count').textContent !== line) $('count').textContent = line;
     const old = new Map([...$('list').children].map(li => [li.dataset.id, li]));
@@ -129,7 +162,7 @@ small{font-weight:400;color:var(--soft);font-size:14px}
       }
       const b = li.firstChild; b.setAttribute('aria-pressed', office.selected === a.id);
       b.children[1].textContent = a.name;
-      b.children[2].textContent = S[a.status].label + (a.task && a.status !== 'idle' ? ': ' + a.task : ''); b.children[2].style.color = a.status === 'idle' ? '' : S[a.status].color;
+      b.children[2].textContent = (a.status === 'holding' ? a.task || 'Waiting for a helper' : S[a.status].label + (a.task && a.status !== 'idle' ? ': ' + a.task : '')); b.children[2].style.color = a.status === 'idle' ? '' : S[a.status].color;
     }
     old.forEach(li => li.remove());
     const a = all.find(x => x.id === office.selected);
@@ -199,6 +232,47 @@ small{font-weight:400;color:var(--soft);font-size:14px}
     store.set('draft', ''); fill({}); $('hire').close(); render();
   };
 
+  // ---- the daily summary
+  const pad = n => String(n).padStart(2, '0'), key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const long = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'under 1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad(m % 60)} min`; };
+  const jobs = n => `${n} ${n === 1 ? 'job' : 'jobs'}`;
+  let list = [], shown = 0;
+  const pretend = back => { // sample days for the demo
+    const names = [['Claude: SpaceGame', 9, 74], ['Bug fixer', 5, 61], ['Test writer', 6, 48], ['C# reviewer', 4, 22], ['Unity researcher', 3, 19]], f = [1, 1.35, .7][back];
+    const agents = names.map(([name, n, m]) => ({ id: name, name, jobs: Math.round(n * f), time: Math.round(m * f) * 60000 })), time = agents.reduce((s, a) => s + a.time, 0);
+    const shape = [0, 0, 0, 0, 0, 0, 0, 0, 1, 4, 7, 5, 2, 6, 9, 8, 4, 1, 0, 0, 2, 0, 0, 0], sum = shape.reduce((a, b) => a + b);
+    return { jobs: agents.reduce((s, a) => s + a.jobs, 0), time, agents, checks: { tests: { pass: Math.round(11 * f), fail: 2 }, build: { pass: Math.round(6 * f), fail: 1 } }, hours: shape.map(h => h / sum * time), going: 0 };
+  };
+  async function showDay() {
+    const d = list[shown], now = key(new Date()), date = new Date(d + 'T12:00:00'), ago = Math.round((new Date(now + 'T12:00:00') - date) / 864e5);
+    $('day-t').textContent = ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('day-back').disabled = shown === 0; $('day-next').disabled = shown === list.length - 1;
+    let s; try { if (live) { const r = await fetch('api/days/' + d); if (!r.ok) throw 0; s = await r.json(); } else s = pretend(list.length - 1 - shown); } catch { $('day-body').hidden = true; $('none').hidden = false; $('none').textContent = 'The office server did not answer. Is it still running?'; return; }
+    if (d !== list[shown]) return;
+    const empty = !s.agents.length && !Object.values(s.checks).some(c => c.pass + c.fail);
+    $('none').hidden = !empty; $('day-body').hidden = empty;
+    $('none').textContent = s.going ? `Nothing is finished yet, but ${jobs(s.going)} ${s.going === 1 ? 'is' : 'are'} under way.` : 'No finished jobs on this day.';
+    $('day-note').textContent = live ? 'Times count only working and thinking, not waiting for you. Jobs count when an agent finishes. Kept on this computer for 30 days.' : 'These are pretend numbers for the demo.';
+    if (empty) return;
+    const fig = (big, name, more) => { const w = el('div', ''), dd = el('dd', big); if (more) dd.append(el('small', more)); w.append(el('dt', name), dd); return w; };
+    const check = (c, name) => c.pass + c.fail ? [fig(`${c.pass} passed`, name, c.fail ? `${c.fail} failed` : 'none failed')] : [];
+    $('figs').replaceChildren(fig(String(s.jobs), 'Jobs finished', s.going ? `${s.going} still going` : ''), fig(long(s.time), 'Working time in total'), ...check(s.checks.tests, 'Test runs'), ...check(s.checks.build, 'Builds'));
+    const top = Math.max(1, ...s.agents.map(a => a.time));
+    $('bars').replaceChildren(...s.agents.map(a => { const li = el('li', ''), w = el('div', ''), i = el('i', ''); i.style.width = a.time / top * 100 + '%'; w.append(i); li.append(el('b', a.name), w, el('span', `${long(a.time)}, ${jobs(a.jobs)}`)); return li; }));
+    const most = Math.max(...s.hours), h = s.hours.indexOf(most), span = i => `${pad(i)}:00 to ${pad((i + 1) % 24)}:00`, say = i => { $('hour-say').textContent = i === null ? (most ? `Busiest hour: ${span(h)}, ${long(most)} of work.` : '') : `${span(i)}: ${s.hours[i] ? long(s.hours[i]) : 'no work'}`; };
+    $('hours').replaceChildren(...s.hours.map((v, i) => { const b = el('button', '', { type: 'button', onmouseenter: () => say(i), onmouseleave: () => say(null), onfocus: () => say(i), onblur: () => say(null) }), bar = el('i', ''); b.setAttribute('aria-label', `${span(i)}: ${v ? long(v) : 'no work'}`); bar.style.height = v ? Math.max(3, v / (most || 1) * 100) + '%' : '0'; b.append(bar); return b; }));
+    say(null);
+  }
+  async function openDay() {
+    const now = new Date(); list = [2, 1, 0].map(n => key(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n)));
+    if (live) { try { list = await (await fetch('api/days')).json(); } catch { list = [key(now)]; } }
+    shown = list.length - 1; if (!$('day').open) $('day').showModal(); showDay();
+  }
+  $('open-day').onclick = openDay; office.addEventListener('board-open', openDay);
+  $('day-back').onclick = () => { if (shown > 0) { shown--; showDay(); } };
+  $('day-next').onclick = () => { if (shown < list.length - 1) { shown++; showDay(); } };
+  $('day-close').onclick = () => $('day').close();
+
   // ---- pretend agents, for trying the office with nothing connected
   const JOBS = [['Editing PlayerController.cs', 'Edit'], ['Reading EnemySpawner.cs', 'Read'], ['Running Unity tests', 'Bash'], ['Searching the web', 'WebSearch'], ['Unity Editor: update prefab', 'mcp__unity'], ['Writing SaveSystem.cs', 'Write'], ['Compiling C#', 'Bash'], ['Reading GameManager.cs', 'Read']];
   const ASKS = ['Should jumping use coyote time?', 'May I? Running Unity tests', 'Which input system should I use?'];
@@ -222,6 +296,7 @@ small{font-weight:400;color:var(--soft);font-size:14px}
     }
   }
   function demo() {
+    office.finished = pretend(0).jobs;
     const T = F.TEMPLATES;
     join({ id: 'claude-a', name: 'Claude: SpaceGame', role: 'Claude Code session in SpaceGame', hired: false }, { status: 'working', task: 'Editing PlayerController.cs', tool: 'Edit' });
     join({ id: 'claude-b', name: 'Claude: FarmGame', role: 'Claude Code session in FarmGame', hired: false }, { status: 'thinking', task: 'Looking at the result' });

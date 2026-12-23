@@ -78,7 +78,7 @@ function post(url, body) {
 
 function note(event) {
   const dir = process.env.AGENT_OFFICE_MEMORY || path.join(__dirname, '..', 'memory'), file = path.join(dir, 'missed.jsonl');
-  const { moment, begin, ...rest } = event; // old confetti is no fun
+  const { begin, ...rest } = event;
   fs.mkdirSync(dir, { recursive: true });
   let size = 0; try { size = fs.statSync(file).size; } catch {}
   fs[size > 2e6 ? 'writeFileSync' : 'appendFileSync'](file, JSON.stringify({ at: Date.now(), ...rest }) + '\n'); // only recent news matters

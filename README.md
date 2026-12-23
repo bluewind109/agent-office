@@ -78,6 +78,14 @@ Decorations follow today's date: Christmas from December 1 to January 6, and pum
 
 Each agent's desk suits its job, such as speakers for audio or a drawing tablet for artists. The office guesses from the name first, then from the job description.
 
+## Daily summary
+
+The board on the wall counts today's finished jobs. Click it, or **Daily summary**, to see who worked on what day, for how long, how tests and builds went, and the busiest hour. Only working and thinking count as working time.
+
+Days are kept for 30 days in the `memory` folder on your computer. Set `KEEP_DAYS` to change that.
+
+While its helpers work, the main agent waits at its desk with an hourglass. It does not ring the bell, because it does not need you.
+
 ## Kylf and break time
 
 Kylf is the office cat. Click Kylf to say hello. Kylf naps on the couch, looks for sunny spots, and keeps the agent that has worked longest company. To rename the cat or do without one, change the `agent-office` tag in `public/index.html`: `cat="Mimi"` or `cat="none"`.

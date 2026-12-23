@@ -167,10 +167,45 @@ test('the office remembers who was busy, and catches up on what it missed', asyn
   sub('w1', 'writer', 'PreToolUse', { tool_name: 'SubagentHandback' }); assert.equal((await who()).writer, 'working|Handing back the result|1');
   sub('w1', 'writer', 'SubagentStop'); sub('w1', 'writer', 'PostToolUse', { tool_name: 'SubagentHandback' }); assert.match((await who()).writer, /^done.*\|0$/);
   sub('w1', 'writer', 'SubagentStart'); sub('w1', 'writer', 'PostToolUse', { tool_name: 'Read' }); assert.match((await who()).writer, /^thinking.*\|1$/); // the same helper, called again
-  hook({ hook_event_name: 'Stop' }); hook({ hook_event_name: 'PostToolUse', tool_name: 'Read' }); assert.match((await who())['main-spacegame'], /^(done|idle)/);
+  hook({ hook_event_name: 'Stop' }); hook({ hook_event_name: 'PostToolUse', tool_name: 'Read' }); assert.equal((await who())['main-spacegame'], 'holding|Waiting for Writer|0');
   hook({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: 'a.cs' } }); await close(c);
   // old news is not news: 20 silent minutes end a thought, but not a long command
   const f = path.join(memory, 'state.json'), s = JSON.parse(fs.readFileSync(f)); for (const b of s.busy) b.updated -= 20 * 60e3; fs.writeFileSync(f, JSON.stringify(s));
   c = await open(); w = await who(); assert.match(w.writer, /^idle/); assert.match(w['main-spacegame'], /^working/); await close(c);
   fs.writeFileSync(f, '{broken'); fs.writeFileSync(path.join(memory, 'missed.jsonl'), 'junk\n{}\n'); c = await open(); assert.match((await who()).qa, /^idle/); await close(c);
+});
+
+test('the main agent waits for its helpers, and the day log adds up', { timeout: 60000 }, async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'day-')), A = path.join(tmp, 'SpaceGame'), memory = path.join(tmp, 'memory'), port = 4394, base = `http://127.0.0.1:${port}`;
+  fs.mkdirSync(path.join(A, '.claude/agents'), { recursive: true }); for (const n of ['qa', 'audio']) fs.writeFileSync(path.join(A, `.claude/agents/${n}.md`), `---\nname: ${n}\ndescription: x\n---\nHi`);
+  const env = { ...process.env, PORT: port, AGENT_OFFICE_MEMORY: memory }; let c;
+  t.after(() => { c?.kill(); fs.rmSync(tmp, { recursive: true, force: true }); });
+  const open = async () => { c = spawn(process.execPath, [path.join(root, 'server.js'), A], { env }); await new Promise(r => c.stdout.once('data', r)); };
+  const close = () => new Promise(r => { c.once('exit', r); c.kill(); });
+  const json = async p => (await fetch(base + p)).json(), main = async () => { const a = (await json('/api/agents')).find(x => x.id === 'main-spacegame'); return `${a.status}|${a.task}`; };
+  const post = e => fetch(base + '/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: A, ...e }) });
+  const boss = (status, more) => post({ agent: 'session-1', main: true, status, ...more }), sub = (agent, run, status, more) => post({ agent, run, session: 'session-1', status, ...more });
+  const D = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, day = D(new Date());
+
+  await open(); await boss('thinking'); await sub('qa', 'q', 'thinking', { begin: true }); await sub('audio', 'a', 'thinking', { begin: true });
+  assert.match(await main(), /^thinking/);
+  await boss('done'); assert.equal(await main(), 'holding|Waiting for Qa and Audio');
+  await sub('audio', 'a', 'done'); assert.equal(await main(), 'holding|Waiting for Qa');
+  await close(); await open(); assert.equal(await main(), 'holding|Waiting for Qa'); // also after a restart
+  await boss('thinking', { task: 'New question' }); assert.equal(await main(), 'thinking|New question'); await boss('done'); assert.equal(await main(), 'holding|Waiting for Qa');
+  await sub('qa', 'q', 'thinking', { moment: { kind: 'tests', ok: true } }); await sub('qa', 'q', 'thinking', { moment: { kind: 'build', ok: false } });
+  await sub('qa', 'q', 'done'); assert.equal(await main(), 'holding|Getting the result');
+  let s = await json('/api/days/' + day); assert.equal(s.jobs, 4); assert.deepEqual(s.checks, { tests: { pass: 1, fail: 0 }, build: { pass: 0, fail: 1 } }); assert.deepEqual(s.agents.map(a => [a.id, a.jobs]).sort(), [['audio', 1], ['main-spacegame', 2], ['qa', 1]]);
+  await close();
+
+  // times: work that happened while the office was closed. 10 minutes of work and 5 of waiting for you, across an hour change.
+  const y = new Date(); y.setDate(y.getDate() - 1); const at = (h, m) => new Date(y.getFullYear(), y.getMonth(), y.getDate(), h, m).getTime(), f = path.join(memory, 'state.json');
+  const st = JSON.parse(fs.readFileSync(f)); st.at = 0; fs.writeFileSync(f, JSON.stringify(st));
+  fs.writeFileSync(path.join(memory, 'missed.jsonl'), [[9, 50, 'thinking'], [9, 55, 'waiting'], [10, 0, 'working'], [10, 5, 'done']].map(([h, m, status]) => JSON.stringify({ at: at(h, m), agent: 'qa', run: 'z', session: 'session-1', project: A, status })).join('\n') + '\n');
+  const old = D(new Date(Date.now() - 31 * 864e5)); fs.writeFileSync(path.join(memory, 'days', old + '.jsonl'), '{"t":"job"}\n'); fs.writeFileSync(path.join(memory, 'days', D(new Date(Date.now() - 29 * 864e5)) + '.jsonl'), 'junk\n');
+  await open(); s = await json('/api/days/' + D(y));
+  assert.equal(s.agents[0].time, 10 * 60e3); assert.equal(s.jobs, 1); assert.equal(s.hours[9] + s.hours[10], 10 * 60e3); assert.ok(s.hours[9] > s.hours[10]);
+  const list = await json('/api/days'); assert.ok(!list.includes(old)); assert.equal(list.length, 3); assert.equal(list[2], day);
+  assert.equal((await fetch(base + '/api/days/..%2f..%2fstate')).status, 404);
+  assert.equal(await main(), 'holding|Getting the result'); await new Promise(r => setTimeout(r, 11500)); assert.equal(await main(), 'idle|'); // then it takes a break
 });

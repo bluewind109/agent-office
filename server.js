@@ -26,7 +26,7 @@ const watchers = new Set();
 
 // How long an agent may stay silent before the office assumes it stopped. One long command
 // sends nothing until it ends, and an agent that waits for you may wait all day.
-const patience = a => (a.status === 'waiting' ? Math.max(STALE, 12 * 3600e3) : a.status === 'working' && a.tool ? Math.max(STALE, 3 * 3600e3) : STALE);
+const patience = a => (a.status === 'waiting' || a.status === 'holding' ? Math.max(STALE, 12 * 3600e3) : a.status === 'working' && a.tool ? Math.max(STALE, 3 * 3600e3) : STALE);
 
 const send = m => { for (const w of watchers) w.write(`data: ${JSON.stringify(m)}\n\n`); };
 const cut = (v, n) => (v === undefined || v === null ? undefined : String(v).replace(/\s+/g, ' ').trim().slice(0, n));
@@ -40,7 +40,56 @@ function put(id, change) {
   remember();
   return a;
 }
-function drop(id) { agents.delete(id); runs.delete(id); send({ type: 'remove', id }); remember(); }
+function drop(id) { forget(id); agents.delete(id); runs.delete(id); send({ type: 'remove', id }); remember(); }
+
+// ---- helpers: while they work, the main agent waits at its desk
+const helpers = new Map();   // run -> { boss, id }
+const leaving = new Map();   // boss -> when to stop waiting. A moment of grace, so the result can be handed over.
+const awaits = boss => [...new Set([...helpers.values()].filter(h => h.boss === boss).map(h => agents.get(h.id)?.name || title(h.id)))];
+const holding = names => `Waiting for ${names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' and ')}`;
+function settle(boss) {
+  const b = agents.get(boss); if (!b || !['idle', 'done', 'holding'].includes(b.status)) return;
+  const names = awaits(boss);
+  if (names.length) { leaving.delete(boss); if (b.status !== 'holding' || b.task !== holding(names)) put(boss, { status: 'holding', task: holding(names), tool: '' }); }
+  else if (b.status === 'holding' && !leaving.has(boss)) { leaving.set(boss, Date.now() + 9000); put(boss, { task: 'Getting the result' }); }
+}
+function forget(id) { for (const [run, h] of helpers) if (h.id === id || h.boss === id) { helpers.delete(run); if (h.boss !== id) settle(h.boss); } }
+
+// ---- the day log: finished jobs and checks, one small file for each real day, kept for 30 days
+const KEEP = Number(process.env.KEEP_DAYS || 30);
+const jobs = new Map();      // what is going on now: key -> { id, name, start, last, on, busy }
+const dayOf = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const days = () => { try { return fs.readdirSync(path.join(MEMORY, 'days')).filter(f => f.endsWith('.jsonl')).map(f => f.slice(0, -6)).filter(d => DAY.test(d)).sort(); } catch { return []; } };
+const lines = d => { try { return fs.readFileSync(path.join(MEMORY, 'days', `${d}.jsonl`), 'utf8').split('\n').flatMap(l => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }); } catch { return []; } };
+let today = { date: '', jobs: 0 };
+function countToday() { const d = dayOf(Date.now()); if (today.date !== d) { today = { date: d, jobs: lines(d).filter(l => l.t === 'job' && l.ok).length }; send({ type: 'day', ...today }); clean(); } return today; }
+function clean() { const old = dayOf(Date.now() - KEEP * 864e5); for (const d of days()) if (d <= old) try { fs.unlinkSync(path.join(MEMORY, 'days', `${d}.jsonl`)); } catch {} }
+function log(at, line) {
+  countToday();
+  try { fs.mkdirSync(path.join(MEMORY, 'days'), { recursive: true }); fs.appendFileSync(path.join(MEMORY, 'days', `${dayOf(at)}.jsonl`), JSON.stringify(line) + '\n'); } catch { return; }
+  if (line.t === 'job' && line.ok && dayOf(at) === today.date) { today.jobs++; send({ type: 'day', ...today }); }
+}
+/** Follows one job from its first step to its last. Only time spent working or thinking counts. */
+function track(key, id, status, at) {
+  const on = status === 'working' || status === 'thinking'; let j = jobs.get(key);
+  if (!j) { if (on) jobs.set(key, { id, name: agents.get(id)?.name || title(id), start: at, last: at, on, busy: 0 }); return; }
+  if (j.on) j.busy += Math.max(0, Math.min(at - j.last, 3 * 3600e3));
+  j.last = at; j.on = on;
+  if (['done', 'idle', 'gone'].includes(status)) { jobs.delete(key); log(at, { t: 'job', id: j.id, name: j.name, start: j.start, end: at, busy: Math.round(j.busy), ok: status === 'done' }); }
+}
+function summary(d) {
+  const all = lines(d), done = all.filter(l => l.t === 'job'), who = new Map(), hours = Array(24).fill(0), checks = { tests: { pass: 0, fail: 0 }, build: { pass: 0, fail: 0 } };
+  for (const j of done) {
+    const a = who.get(j.id) || { id: j.id, name: j.name, jobs: 0, stopped: 0, time: 0, longest: 0 }; who.set(j.id, a);
+    a.name = j.name; a[j.ok ? 'jobs' : 'stopped']++; a.time += j.busy; a.longest = Math.max(a.longest, j.busy);
+    const from = Math.max(j.start, new Date(`${d}T00:00:00`).getTime()), span = Math.max(1, j.end - from); // spread the working time over the hours it took
+    for (let t = from; t <= j.end;) { const h = new Date(t), next = new Date(t); next.setHours(h.getHours() + 1, 0, 0, 0); const to = Math.min(j.end, next.getTime()); hours[h.getHours()] += j.busy * (to - t || 1) / span; if (to >= j.end) break; t = to; }
+  }
+  for (const c of all) if (c.t === 'check' && checks[c.kind]) checks[c.kind][c.ok ? 'pass' : 'fail']++;
+  const list = [...who.values()].sort((a, b) => b.time - a.time);
+  return { date: d, jobs: done.filter(j => j.ok).length, time: list.reduce((n, a) => n + a.time, 0), agents: list, checks, hours: hours.map(Math.round), going: d === dayOf(Date.now()) ? jobs.size : 0 };
+}
 
 // ---- memory: who was busy, so a restart does not send everyone on a break
 const MEMORY = process.env.AGENT_OFFICE_MEMORY || path.join(__dirname, 'memory');
@@ -50,7 +99,7 @@ function save() {
   clearTimeout(saving); saving = null; if (!ready) return;
   const busy = [...agents.values()].filter(a => !['idle', 'done'].includes(a.status)).map(({ id, name, role, status, task, tool, updated }) => ({ id, name, role, status, task, tool, updated, runs: [...(runs.get(id) || [])] }));
   const sessions = PROJECTS.filter(p => p.main).map(p => ({ main: p.main, session: p.session || null, seen: Boolean(p.seen) }));
-  try { fs.mkdirSync(MEMORY, { recursive: true }); fs.writeFileSync(STATE + '.new', JSON.stringify({ at: Date.now(), busy, sessions })); fs.renameSync(STATE + '.new', STATE); } catch {}
+  try { fs.mkdirSync(MEMORY, { recursive: true }); fs.writeFileSync(STATE + '.new', JSON.stringify({ at: Date.now(), busy, sessions, helpers: [...helpers], jobs: [...jobs] })); fs.renameSync(STATE + '.new', STATE); } catch {}
 }
 function remember() { if (ready && !saving) { saving = setTimeout(save, 400); saving.unref(); } }
 function recall() {
@@ -61,15 +110,20 @@ function recall() {
     runs.set(b.id, new Set(b.runs)); const known = agents.get(b.id);
     put(b.id, { ...(known ? {} : { name: b.name, role: b.role }), status: b.status, task: b.task, tool: b.tool, runs: b.runs.length }).updated = b.updated;
   }
+  for (const [run, h] of old.helpers || []) if (agents.has(h.boss) && agents.has(h.id) && runs.get(h.id)?.has(run)) helpers.set(run, h);
+  for (const [key, j] of old.jobs || []) if (agents.has(j.id)) jobs.set(key, j);
   let text = ''; try { fs.renameSync(MISSED, MISSED + '.read'); text = fs.readFileSync(MISSED + '.read', 'utf8'); fs.unlinkSync(MISSED + '.read'); } catch {}
   for (const line of text.split('\n')) {
     let e; try { e = JSON.parse(line); } catch { continue; }
     if (!e || e.at < old.at || (e.project && !projectOf(e.project))) continue; // the office was open then, and knows better
-    try { const a = event(e); if (a.id && agents.has(a.id)) agents.get(a.id).updated = Number(e.at) || Date.now(); } catch {}
+    try { const a = event(e, Number(e.at) || Date.now()); if (a.id && agents.has(a.id)) agents.get(a.id).updated = Number(e.at) || Date.now(); } catch {}
   }
-  for (const a of agents.values()) if (a.status === 'done' || (a.status !== 'idle' && Date.now() - a.updated > patience(a))) { runs.delete(a.id); put(a.id, { status: 'idle', task: '', tool: '', runs: 0 }); }
-  ready = true; save();
+  for (const a of agents.values()) if (a.status === 'done' || (a.status !== 'idle' && Date.now() - a.updated > patience(a))) { end(a); put(a.id, { status: 'idle', task: '', tool: '', runs: 0 }); }
+  for (const a of agents.values()) if (a.main || /^session-/.test(a.id)) settle(a.id);
+  countToday(); clean(); ready = true; save();
 }
+/** An agent went silent for too long: close its jobs, counting only the time up to its last news. */
+function end(a) { runs.delete(a.id); forget(a.id); for (const [key, j] of jobs) if (j.id === a.id) { j.on = false; track(key, a.id, 'idle', j.last); } }
 process.on('exit', save);
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(0));
 
@@ -126,11 +180,12 @@ function late(e, id) {
   return false;
 }
 
-function event(e) {
+function event(e, at = Date.now()) {
   if (!e || typeof e !== 'object' || !cut(e.agent, 80)) throw [400, 'Send at least {"agent": "name", "status": "working"}'];
   const id = deskFor(e), known = agents.get(id);
   if (late(e, id)) return known;
-  if (e.status === 'gone') { if (known?.hired || known?.main) put(id, { status: 'idle', task: '', tool: '', runs: 0 }); else drop(id); runs.delete(id); return { ok: true }; }
+  const key = e.run ? `r:${e.run}` : e.main ? `s:${slug(e.agent)}` : `a:${id}`;
+  if (e.status === 'gone') { track(key, id, 'gone', at); forget(id); if (known?.hired || known?.main) put(id, { status: 'idle', task: '', tool: '', runs: 0 }); else drop(id); runs.delete(id); return { ok: true }; }
   if (e.status !== undefined && !STATUSES.includes(e.status)) throw [400, `status must be one of: ${STATUSES.join(', ')}, gone`];
   let status = e.status || known?.status || 'working';
   const set = runs.get(id) || new Set();
@@ -138,15 +193,20 @@ function event(e) {
     if (status === 'done' || status === 'idle') { set.delete(String(e.run)); if (set.size) status = known.status; } else set.add(String(e.run));
   } else if (status === 'idle' || status === 'done') set.clear();
   runs.set(id, set);
+  leaving.delete(id);
+  const waits = !e.run && (status === 'idle' || status === 'done') ? awaits(id) : []; // its helpers are still busy
+  if (waits.length) status = 'holding';
   const a = put(id, {
     name: known?.main || (known && e.main) ? undefined : cut(e.name, 60) || (known ? undefined : cut(e.agent, 60) === id ? title(id) : cut(e.agent, 60)),
     role: known?.hired || known?.main ? undefined : cut(e.role, 200), status, runs: set.size,
-    task: cut(e.task, 200) ?? (status === 'idle' ? '' : undefined), tool: cut(e.tool, 60) ?? '',
+    task: waits.length ? holding(waits) : cut(e.task, 200) ?? (status === 'idle' ? '' : undefined), tool: cut(e.tool, 60) ?? '',
   });
   // the main agent hands work to a helper, and gets it back when the helper's last copy is done
   const boss = e.run && bossOf(e), kind = e.begin ? 'give' : e.run && e.status === 'done' && !set.size ? 'return' : null;
+  if (boss && boss !== id) { if (set.has(String(e.run))) helpers.set(String(e.run), { boss, id }); else helpers.delete(String(e.run)); settle(boss); }
+  if (e.status) track(key, id, e.status, at);
   if (boss && kind && boss !== id) send({ type: 'visit', from: boss, to: id, kind });
-  if (e.moment && ['tests', 'build'].includes(e.moment.kind)) send({ type: 'moment', id, kind: e.moment.kind, ok: e.moment.ok === true });
+  if (e.moment && ['tests', 'build'].includes(e.moment.kind)) send({ type: 'moment', id, kind: e.moment.kind, ok: e.moment.ok === true }), log(at, { t: 'check', id, name: a.name, kind: e.moment.kind, ok: e.moment.ok === true, at });
   return a;
 }
 function bossOf(e) { const own = slug(e.session || 'none'), p = projectOf(e.project); return agents.has(own) ? own : p ? p.main : null; }
@@ -204,9 +264,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && FILES[url]) { res.writeHead(200, { 'Content-Type': FILES[url][1] + (/^text/.test(FILES[url][1]) ? '; charset=utf-8' : ''), 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(path.join(__dirname, 'public', FILES[url][0]))); }
     if (at === 'GET /api/agents') return json(200, [...agents.values()]);
     if (at === 'GET /api/projects') return json(200, PROJECTS.map(p => p.name));
+    if (at === 'GET /api/days') return json(200, [...new Set([...days(), dayOf(Date.now())])].sort());
+    const day = /^\/api\/days\/(\d{4}-\d{2}-\d{2})$/.exec(url);
+    if (day && req.method === 'GET') return json(200, summary(day[1]));
     if (at === 'GET /api/stream') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-      res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()] })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()], day: countToday() })}\n\n`);
       watchers.add(res); req.on('close', () => watchers.delete(res)); return;
     }
     if (at === 'POST /api/events') return json(200, event(await body(req)));
@@ -220,13 +283,14 @@ const server = http.createServer(async (req, res) => {
 scan();
 server.once('listening', recall); // only the office that got the port may read the notes
 setInterval(() => {
-  scan();
+  scan(); countToday();
+  for (const [boss, t] of leaving) if (Date.now() > t) { leaving.delete(boss); if (agents.get(boss)?.status === 'holding' && !awaits(boss).length) put(boss, { status: 'idle', task: '' }); }
   for (const w of watchers) w.write(': hi\n\n');
   for (const a of agents.values()) {
     const quiet = Date.now() - a.updated;
     if (!a.hired && !a.main && a.status === 'idle' && quiet > 4 * STALE) drop(a.id); // a terminal that was closed without saying goodbye
     else if (a.status === 'done' && quiet > 5000) put(a.id, { status: 'idle', task: '' });
-    else if (a.status !== 'idle' && quiet > patience(a)) { runs.delete(a.id); put(a.id, { status: 'idle', task: '', runs: 0 }); }
+    else if (a.status !== 'idle' && quiet > patience(a)) { end(a); put(a.id, { status: 'idle', task: '', runs: 0 }); }
   }
 }, 2000).unref();
 server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is busy. Try: PORT=4200 node server.js` : e.message); process.exit(1); });

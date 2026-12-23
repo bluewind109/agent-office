@@ -8,7 +8,8 @@
  *   office.update({ id: 'writer', name: 'Writer', status: 'working', task: 'Drafting' });
  *   office.remove('writer');
  *
- * status: working | thinking | waiting | error | done | idle
+ * status: working | thinking | waiting | holding | error | done | idle
+ *         waiting = needs you. holding = waiting for a helper.
  * sound:  add this attribute to hear a chime when an agent starts, finishes or needs you.
  *         Browsers allow sound only after the first click or key press on the page.
  * weather: auto | clear | cloudy | rain | storm | snow. auto changes every few office hours.
@@ -23,7 +24,7 @@
   const STATUS = {
     working: { label: 'Working', color: '#7fd08a' }, thinking: { label: 'Thinking', color: '#8fc4f5' },
     waiting: { label: 'Needs you', color: '#ffd36b' }, error: { label: 'Problem', color: '#ff8d7e' },
-    done: { label: 'Done', color: '#7fd08a' }, idle: { label: 'On a break', color: '#c9bfd6' },
+    done: { label: 'Done', color: '#7fd08a' }, holding: { label: 'Waiting', color: '#c9adff' }, idle: { label: 'On a break', color: '#c9bfd6' },
   };
   const INK = '#2a1c22';
   const SKIN = ['#f0c39c', '#dba274', '#a56a45', '#7a4a30', '#f7d6b8'];
@@ -246,11 +247,12 @@
       this.out = this.cv.getContext('2d');
       this.cv.addEventListener('click', e => {
         if (this.onCat(e)) return this.pet();
+        if (this.onBoard(e)) return this.dispatchEvent(new CustomEvent('board-open', { bubbles: true }));
         const p = this.hit(e);
         this.select(p ? p.a.id : null);
         this.dispatchEvent(new CustomEvent('agent-select', { detail: p ? p.a : null, bubbles: true }));
       });
-      this.cv.addEventListener('mousemove', e => { this.hover = this.onCat(e); this.cv.style.cursor = this.hover || this.hit(e) ? 'pointer' : ''; });
+      this.cv.addEventListener('mousemove', e => { this.hover = this.onCat(e); this.cv.style.cursor = this.hover || this.onBoard(e) || this.hit(e) ? 'pointer' : ''; });
       this.cv.addEventListener('mouseleave', () => { this.hover = false; });
     }
 
@@ -319,8 +321,10 @@
           const keep = new Set(m.agents.map(a => a.id));
           for (const id of [...this.people.keys()]) if (!keep.has(id)) this.remove(id);
           m.agents.forEach(a => this.update(a, true));
+          if (m.day) this.tally = m.day.jobs;
         } else if (m.type === 'update') this.update(m.agent);
         else if (m.type === 'remove') this.remove(m.id);
+        else if (m.type === 'day') this.tally = m.jobs;
         else if (m.type === 'visit') this.visit(m.from, m.to, m.kind);
         else if (m.type === 'moment') this.moment(m.id, m.kind, m.ok);
         this.dispatchEvent(new CustomEvent('office-message', { detail: m }));
@@ -343,9 +347,9 @@
       p.a = { ...p.a, ...agent };
       if (!STATUS[p.a.status]) p.a.status = 'working';
       if (before !== p.a.status) p.since = performance.now();
-      if (p.a.status !== 'idle' && p.a.status !== 'done') { if (!before || before === 'idle' || before === 'done') p.busyFrom = performance.now(); } else p.busyFrom = 0;
+      const busy = s => s && s !== 'idle' && s !== 'done' && s !== 'holding';
+      if (busy(p.a.status)) { if (!busy(before)) p.busyFrom = performance.now(); } else p.busyFrom = 0;
       if (p.a.status === 'done' && before !== 'done') { this.finished++; p.party = 4; }
-      const busy = s => s && s !== 'idle' && s !== 'done';
       if (!settled && p.a.status === 'waiting' && before !== 'waiting') this.play('ask', agent.id);
       else if (!settled && busy(p.a.status) && !busy(before)) this.play('start', agent.id);
       if (!settled && p.a.status === 'done' && before !== 'done') this.play('done', agent.id);
@@ -468,7 +472,8 @@
       ob('#6f4530', dx, 10, 32, 48, '#8d5d43', '#4f2f20'); ob('#7d5039', dx + 4, 14, 24, 18, '#94654a'); ob('#7d5039', dx + 4, 35, 24, 20, '#94654a'); r('#e8c264', dx + 23, 34, 2, 3);
       const n = Math.max(1, Math.floor((dx - 14) / 104)), gap = (dx - 6) / n;
       for (let i = 0; i < n; i++) this.window(Math.round(gap * i + gap / 2 - 26), rand);
-      if (gap > 104) for (let i = 1; i < n; i++) if (i === n - 1) { const x = Math.round(gap * i - 14); ob('#e8dcc2', x, 14, 28, 24, '#fff'); ['#f2cf63', '#e98a7a', '#8cc7a0', '#8cb8e0'].forEach((c, j) => r(c, x + 4 + j % 2 * 11, 18 + (j >> 1) * 9, 8, 6)); }
+      this.board = null;
+      if (gap > 104) for (let i = 1; i < n; i++) if (i === n - 1) { const x = Math.round(gap * i - 19); this.board = { x, y: 12, w: 38, h: 29 }; ob('#8a583a', x, 12, 38, 29, '#a87350', '#6a4029'); r('#2f5a4c', x + 2, 14, 34, 24); r('#3b6d5c', x + 2, 14, 34, 1); r('#f3efe6', x + 5, 38, 7, 1); r('#ffd36b', x + 14, 38, 5, 1); }
       // the lounge: beside the desks when there is room, else below them
       const L = side ? { x: W - 132, y: 62, bar: [W - 88, 60], rug: [W - 128, 134] } : { x: 0, y: this.deskEnd, bar: [8, this.deskEnd + 24], rug: [W - 126, this.deskEnd + 8] };
       if (side) {
@@ -803,6 +808,7 @@
     // ------------------------------------------------------------ the cat
     get catName() { const v = this.getAttribute('cat'); return v === null ? 'Kylf' : v === 'none' ? '' : v; }
     onCat(e) { const c = this.cat; if (!this.W || !this.catName || c.x === null) return false; const b = this.cv.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * this.W, y = (e.clientY - b.top) / b.height * this.H; return Math.abs(x - c.x) < 11 && y > c.y - 15 && y < c.y + 3; }
+    onBoard(e) { const q = this.board; if (!this.W || !q) return false; const b = this.cv.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * this.W, y = (e.clientY - b.top) / b.height * this.H; return x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h; }
     pet() {
       const c = this.cat; c.love = 3; c.path = c.den ? c.path : []; if (!c.den) { c.mode = 'sit'; } c.t = Math.max(c.t, 6);
       for (let i = 0; i < 5; i++) this.hearts.push({ x: c.x - 8 + i * 4, y: c.y - 12, t: 1.5 + i * .12, s: i });
@@ -982,7 +988,7 @@
       }
       const tap = s === 'working' && t ? Math.floor(tt * 7) % 2 : 0;
       put(sprite(L, 'back', 0, true), p.y - 2 + (s === 'thinking' && tt % 2.4 < 1.2 ? 1 : 0));
-      if (s !== 'idle') { this.r(L.skin, x - 8, Math.round(p.y) - 27 - tap, 3, 2); this.r(L.skin, x + 5, Math.round(p.y) - 28 + tap, 3, 2); }
+      if (s !== 'idle' && s !== 'holding') { this.r(L.skin, x - 8, Math.round(p.y) - 27 - tap, 3, 2); this.r(L.skin, x + 5, Math.round(p.y) - 28 + tap, 3, 2); }
     }
 
     screen(x, y, p, t) {
@@ -992,6 +998,7 @@
       if (s === 'error') { r('#b8322c', x, y, 26, 16); for (let i = 0; i < 8; i++) { r('#ffe9e0', x + 9 + i, y + 4 + i, 2, 1); r('#ffe9e0', x + 16 - i, y + 4 + i, 2, 1); } return; }
       if (s === 'done') { r('#2f8a57', x, y, 26, 16); for (let i = 0; i < 4; i++) r('#e9ffe9', x + 7 + i, y + 7 + i, 2, 2); for (let i = 0; i < 7; i++) r('#e9ffe9', x + 11 + i, y + 10 - i, 2, 2); return; }
       if (s === 'thinking') { r('#2d4f86', x, y, 26, 16); for (let i = 0; i < 3; i++) r(Math.floor(t * 3) % 3 === i ? '#ffffff' : '#7fa6dc', x + 7 + i * 5, y + 7, 2, 2); return; }
+      if (s === 'holding') { r('#2b2648', x, y, 26, 16); const f = Math.floor(t * 2) % 4; r('#c9adff', x + 9, y + 2, 8, 1); r('#c9adff', x + 9, y + 13, 8, 1); for (let i = 0; i < 5; i++) { const w = 6 - i; r('#6f62a8', x + 13 - (w >> 1), y + 3 + i, w, 1); r('#6f62a8', x + 13 - (w >> 1), y + 12 - i, w, 1); } r('#ffd36b', x + 11, y + 4 + (f >> 1), 4, 2 - (f >> 1)); r('#ffd36b', x + 12, y + 7 + f, 1, 1); r('#ffd36b', x + 11, y + 11, 4, 2); return; } // an hourglass
       const seed = p.look.seed, roll = Math.floor(t * 3) + seed, kind = kindOf(p.a), len = (i, m) => 5 + hash(i + 'x' + seed) % m;
       if (kind === 'web') { r('#e9f1f5', x, y, 26, 16); r('#5b93c4', x, y, 26, 3); r('#e8a25a', x + 2, y + 5, 8, 6); for (let i = 0; i < 5; i++) r('#98a8b8', x + 12, y + 5 + i * 2, len((roll >> 2) + i, 8), 1); r('#98a8b8', x + 2, y + 13, 8, 1); return; }
       if (kind === 'unity') { // a small scene view: a cube on a grid, with panels
@@ -1050,6 +1057,7 @@
       if (desk) { r(INK, x - 10, y - 9, 1, 3); r(bg, x - 9, y - 9, 2, 3); } else { r(INK, x - 2, y, 4, 1); r(bg, x - 1, y - 1, 2, 2); r(INK, x - 1, y + 1, 2, 1); }
       const k = '#4a4560';
       if (s === 'waiting' || s === 'error') { r('#7a1f1a', x - 1, y - 13, 3, 7); r('#7a1f1a', x - 1, y - 5, 3, 2); }
+      else if (s === 'holding') { r(k, x - 4, y - 13, 9, 2); r(k, x - 4, y - 4, 9, 2); for (let i = 0; i < 4; i++) { r('#a98be0', x - 3 + i, y - 11 + i, 7 - i * 2, 1); r('#a98be0', x - 3 + i, y - 5 - i, 7 - i * 2, 1); } r('#e0a92e', x - 1, y - 6, 3, 2); }
       else if (s === 'thinking') for (let i = 0; i < 3; i++) r(k, x - 6 + i * 5, y - 8 - (Math.floor(t * 4) % 4 === i ? 1 : 0), 3, 3);
       else if (s === 'done') { for (let i = 0; i < 3; i++) r('#2f8a57', x - 5 + i, y - 8 + i, 2, 2); for (let i = 0; i < 6; i++) r('#2f8a57', x - 2 + i, y - 6 - i, 2, 2); }
       else if (s === 'idle') { this.ob('#f3e7cd', x - 5, y - 10, 8, 7); r('#8b6a4a', x - 4, y - 9, 6, 2); r(INK, x + 3, y - 9, 2, 4); }
@@ -1090,6 +1098,10 @@
         o.strokeText(s, cx, ny); o.fillStyle = p.a.status === 'waiting' ? '#ffd36b' : '#fff6e3'; o.fillText(s, cx, ny);
       }
       if (this.catName && this.cat.x !== null && (this.hover || this.cat.love > 0)) { const c = this.cat, half = o.measureText(this.catName).width / 2 + 3 * dpr; let y = (c.y + 7) * k; while (placed.some(q => Math.abs(q[0] - c.x * k) < q[2] + half && Math.abs(q[1] - y) < size)) y += 2 * dpr; o.strokeText(this.catName, c.x * k, y); o.fillStyle = '#d9e85c'; o.fillText(this.catName, c.x * k, y); }
+      if (this.board) { // today's finished jobs, in chalk
+        const q = this.board, x = (q.x + q.w / 2) * k, font = n => `700 ${Math.round(n * k)}px "Atkinson Hyperlegible", system-ui, "Segoe UI", sans-serif`;
+        o.fillStyle = '#eaf5ee'; o.font = font(6.5); o.fillText('Today', x, (q.y + 7) * k); o.font = font(13); o.fillText(String(this.tally ?? this.finished), x, (q.y + 18) * k);
+      }
       this.speech(o, k, dpr);
     }
   }
