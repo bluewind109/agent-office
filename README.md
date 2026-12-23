@@ -96,7 +96,9 @@ It needs Chrome or Edge, and the office tab has to stay open. It cannot appear o
 
 Kylf is the office cat. Click Kylf to say hello. Kylf naps on the couch, looks for sunny spots, and keeps the agent that has worked longest company. To rename the cat or do without one, change the `agent-office` tag in `public/index.html`: `cat="Mimi"` or `cat="none"`.
 
-On a break, agents chat, play table tennis, water the plants, and doze off on the couch at night. They stop as soon as there is work. The chats are just for fun and have nothing to do with your project.
+On a break, agents get coffee, chat, take a book from the shelf, listen to music, stretch, play table tennis, water the plants or play the arcade machine. They wave a feather for Kylf and fill his bowl. Pizza arrives twice per office day, and now and then somebody starts a dance break. At Christmas they shake the presents, and at Halloween they try on the pumpkins. Late at night they doze off on the couch.
+
+Each job has a favourite, and everyone stops as soon as there is work. Click an agent to read what they are doing. The chats are just for fun and have nothing to do with your project.
 
 ## Arcade
 
