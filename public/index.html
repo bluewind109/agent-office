@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent office</title>
+<meta name="claude:search" content="A top-down pixel art office where each AI agent is a small character with a desk. People watch who is working, thinking or waiting for an answer, hire new agents with a form, and speed up the office day. Looks like a 16-bit role-playing game with lamp light at night. Also: agent visualizer, agent factory, agent dashboard.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:"Atkinson Hyperlegible";font-weight:400;src:url(fonts/atkinson-400.woff2) format("woff2")}
+@font-face{font-family:"Atkinson Hyperlegible";font-weight:700;src:url(fonts/atkinson-700.woff2) format("woff2")}
+:root{color-scheme:dark;--night:#111a2e;--panel:#18243e;--line:#385079;--paper:#fff6e3;--soft:#b9c7e0;--accent:#7cc8ff}
+html{scrollbar-gutter:stable}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--night);color:var(--paper);font:16px/1.5 "Atkinson Hyperlegible",system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+button,select,input,textarea{font-family:inherit}
+h2,h3{text-wrap:balance}
+button,select,input,textarea{font-size:16px;color:var(--paper);background:#223253;border:2px solid var(--line);border-radius:6px;min-height:44px;padding:8px 14px}
+button,select{cursor:pointer;font-size:17px}button:hover,select:hover{border-color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.main{background:var(--accent);color:#06213a;border-color:var(--accent);font-weight:700}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:14px max(16px,2vw)}
+h1{margin:0;font-size:32px;line-height:1.05;font-weight:700}
+#count{margin:0;color:var(--soft);flex:1 1 220px}
+#time{font-weight:700;font-size:24px;line-height:1;color:var(--accent);font-variant-numeric:tabular-nums}
+header label{display:grid;gap:2px;color:var(--soft);font-size:14px;line-height:1.2}
+header>span,header>button{align-self:end}#time{align-self:end;line-height:44px}
+@media(max-width:1120px){#count{order:9;flex-basis:100%;margin-top:-6px}h1{flex:1 0 auto;white-space:nowrap}}
+</style>
+<header>
+  <h1>Agent office</h1>
+  <p id="count" role="status">Opening the office</p>
+  <span id="time" aria-label="Office time"></span>
+  <label for="speed">Day length
+    <select id="speed"><option value="0">Real time</option><option value="60">1 hour</option><option value="24">24 minutes</option><option value="5">5 minutes</option><option value="1">1 minute</option></select>
+  </label>
+  <label for="weather">Weather
+    <select id="weather"><option value="auto">Changing</option><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain</option><option value="storm">Storm</option><option value="snow">Snow</option></select>
+  </label>
+  <button id="sound" aria-pressed="true">Sound: on</button>
+  <button class="main" id="open-hire">Hire an agent</button>
+</header>
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;align-items:start;background:var(--panel)}
+aside{padding:18px}
+h2{font-size:22px;margin:0 0 10px;font-weight:700}
+#list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#list button{width:100%;display:grid;grid-template-columns:44px minmax(0,1fr);gap:2px 10px;text-align:left;padding:6px 10px;background:none;border-color:transparent;font-family:inherit;font-size:16px;line-height:1.3}
+#list button:hover{border-color:var(--line)}#list button[aria-pressed=true]{background:#223253;border-color:var(--accent)}
+#list canvas{grid-row:span 2;width:44px;height:44px;image-rendering:pixelated;background:#33506b;border-radius:4px}
+#list b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#list span{font-size:14px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#card{margin-top:18px;padding-top:18px;border-top:2px solid var(--line)}
+#card p{margin:0 0 10px;overflow-wrap:anywhere}#card pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 inherit;font-family:inherit;color:var(--soft);margin:0 0 12px;max-height:220px;overflow:auto}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#note{color:var(--soft);font-size:14px;margin:16px 0 0}
+[hidden]{display:none!important}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#list{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
+</style>
+<main>
+  <agent-office id="office" day="24"></agent-office>
+  <aside>
+    <h2>Who is here</h2>
+    <ul id="list"></ul>
+    <section id="card" hidden>
+      <h2 id="c-name"></h2>
+      <p id="c-role"></p>
+      <pre id="c-text"></pre>
+      <div class="row"><button id="copy">Copy agent file</button><button id="leave">Let go</button></div>
+      <div class="row" id="sure" hidden><p id="sure-text"></p><button id="yes">Yes, let go</button><button id="no">Keep</button></div>
+    </section>
+    <p id="note"></p>
+  </aside>
+</main>
+<style>
+dialog{width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--panel);color:var(--paper);border:3px solid #f3e7cd;border-radius:8px;box-shadow:0 0 0 3px #1d1420;padding:22px}
+dialog::backdrop{background:rgba(10,10,28,.72)}
+dialog h2{font-size:28px}form{display:grid;gap:14px}
+form label,legend{display:grid;gap:5px;font-weight:700}form input:not([type=checkbox]),textarea,form select{width:100%}
+textarea{font-family:inherit;min-height:128px;line-height:1.5;resize:vertical}
+fieldset{border:0;margin:0;padding:0}fieldset .row{margin-top:6px}
+fieldset label{display:flex;align-items:center;gap:8px;font-weight:400;min-height:44px;padding-right:10px}
+fieldset input{width:20px;height:20px;min-height:0;accent-color:var(--accent)}
+#picks button{font-size:15px;padding:6px 12px}
+#act{position:sticky;bottom:-22px;margin:0 -22px -22px;padding:14px 22px;background:var(--panel);border-top:2px solid var(--line)}
+#oops{color:#ffb3a6;margin:0}
+small{font-weight:400;color:var(--soft);font-size:14px}
+</style>
+<dialog id="hire" aria-labelledby="hire-t">
+  <form id="form">
+    <h2 id="hire-t" style="margin:0">Hire an agent</h2>
+    <div class="row" id="picks" role="group" aria-label="Start from a template"></div>
+    <label for="f-name">Name<input id="f-name" maxlength="60" required autocomplete="off"></label>
+    <label for="f-role">Job <small>Claude reads this to decide when to call on this agent.</small><input id="f-role" maxlength="400" required autocomplete="off"></label>
+    <label for="f-text">Instructions<textarea id="f-text"></textarea></label>
+    <fieldset><legend>Allowed to</legend><div class="row" id="cans"></div><small>With nothing ticked, the agent can use every tool.</small></fieldset>
+    <label for="f-project" id="p-row" hidden>Save in<select id="f-project"></select></label>
+    <p id="oops" role="alert" hidden></p>
+    <div class="row" id="act"><button class="main" type="submit">Hire</button><button type="button" id="cancel">Cancel</button></div>
+  </form>
+</dialog>
+<script src="factory.js"></script>
+<script src="office.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id), F = AgentFactory, office = $('office'), S = AgentOffice.STATUS;
+  const el = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text }, props);
+  const store = { get(k) { try { return localStorage.getItem('agent-office.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('agent-office.' + k, v); } catch {} } };
+  let live = false, projects = [];
+
+  // ---- list and details
+  function render() {
+    const all = office.agents, n = s => all.filter(a => s.includes(a.status)).length;
+    const parts = [[n(['working', 'thinking']), 'working'], [n(['waiting']), n(['waiting']) === 1 ? 'needs you' : 'need you'], [n(['error']), 'in trouble'], [n(['idle', 'done']), 'on a break']].filter(p => p[0]);
+    const line = all.length ? parts.map(p => p.join(' ')).join(', ') : 'Nobody is in yet';
+    if ($('count').textContent !== line) $('count').textContent = line;
+    const old = new Map([...$('list').children].map(li => [li.dataset.id, li]));
+    for (const a of all) {
+      let li = old.get(a.id); old.delete(a.id);
+      if (!li) {
+        li = el('li', ''); li.dataset.id = a.id;
+        const b = el('button', '', { type: 'button' }), face = document.createElement('canvas');
+        face.setAttribute('aria-hidden', 'true'); AgentOffice.portrait(a.id, face);
+        b.append(face, el('b', ''), el('span', '')); b.onclick = () => pick(office.selected === a.id ? null : a.id);
+        li.append(b); $('list').append(li);
+      }
+      const b = li.firstChild; b.setAttribute('aria-pressed', office.selected === a.id);
+      b.children[1].textContent = a.name;
+      b.children[2].textContent = S[a.status].label + (a.task && a.status !== 'idle' ? ': ' + a.task : ''); b.children[2].style.color = a.status === 'idle' ? '' : S[a.status].color;
+    }
+    old.forEach(li => li.remove());
+    const a = all.find(x => x.id === office.selected);
+    $('card').hidden = !a;
+    if (a) {
+      $('c-name').textContent = a.name; $('c-role').textContent = [a.role && a.role.replace(/[.\s]*$/, '.'), a.projects && projects.length > 1 ? `Works in ${a.projects.join(' and ')}.` : ''].filter(Boolean).join(' ');
+      $('c-text').textContent = a.instructions || ''; $('c-text').hidden = !a.instructions; $('copy').hidden = $('leave').hidden = !a.hired;
+    }
+  }
+  let queued = false;
+  const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; render(); }); } };
+  function pick(id) { office.select(id); $('sure').hidden = true; render(); }
+  office.addEventListener('agent-select', e => pick(e.detail && e.detail.id));
+  office.addEventListener('office-message', later);
+
+  $('copy').onclick = async () => {
+    const a = office.agents.find(x => x.id === office.selected); let ok = true;
+    try { await navigator.clipboard.writeText(F.toMarkdown(a)); } catch { ok = false; }
+    $('copy').textContent = ok ? 'Copied' : 'Copying was blocked'; setTimeout(() => { $('copy').textContent = 'Copy agent file'; }, 1800);
+  };
+  $('leave').onclick = () => { const a = office.agents.find(x => x.id === office.selected); $('sure-text').textContent = live ? `Let ${a.name} go? The file is kept, renamed to end in .removed.` : `Let ${a.name} go?`; $('sure').hidden = false; $('yes').focus(); };
+  $('no').onclick = () => { $('sure').hidden = true; };
+  $('yes').onclick = async () => {
+    const id = office.selected;
+    if (live) { try { const r = await fetch('api/agents/' + id, { method: 'DELETE' }); if (!r.ok) throw 0; } catch { $('sure-text').textContent = 'That did not work. Is the office server still running?'; return; } }
+    office.remove(id); pick(null);
+  };
+
+  // ---- time
+  const speed = v => { office.day = v; $('speed').value = v; store.set('day', v); };
+  speed([...$('speed').options].some(o => o.value === store.get('day')) ? store.get('day') : '24');
+  $('speed').onchange = e => speed(e.target.value);
+  const weather = v => { office.weather = v; $('weather').value = v; store.set('weather', v); };
+  weather([...$('weather').options].some(o => o.value === store.get('weather')) ? store.get('weather') : 'auto');
+  $('weather').onchange = e => weather(e.target.value);
+  setInterval(() => { $('time').textContent = office.time; }, 200);
+
+  // ---- sound
+  const sound = (on, tell) => { office.sound = on; $('sound').setAttribute('aria-pressed', on); $('sound').textContent = on ? 'Sound: on' : 'Sound: off'; if (tell) store.set('sound', on ? 'on' : 'off'); };
+  sound(store.get('sound') !== 'off');
+  $('sound').onclick = async () => { const on = !office.sound; sound(on, true); if (on && office.ctx) { try { await office.ctx.resume(); } catch {} office.play('done'); } };
+
+  // ---- hiring
+  const fields = { name: $('f-name'), role: $('f-role'), text: $('f-text') };
+  for (const [k, t] of Object.entries(F.TOOLS)) { const l = el('label', ''), c = el('input', '', { type: 'checkbox', id: 'can-' + k, value: k }); l.append(c, t.label); $('cans').append(l); }
+  const boxes = () => [...$('cans').querySelectorAll('input')];
+  const fill = t => { fields.name.value = t.name || ''; fields.role.value = t.role || ''; fields.text.value = t.instructions || ''; boxes().forEach(b => { b.checked = (t.can || []).includes(b.value); }); };
+  const form = () => ({ name: fields.name.value.trim(), role: fields.role.value.trim(), instructions: fields.text.value.trim(), can: boxes().filter(b => b.checked).map(b => b.value), project: $('f-project').value || undefined });
+  for (const t of F.TEMPLATES) $('picks').append(el('button', t.name, { type: 'button', onclick: () => { fill(t); save(); } }));
+  const save = () => store.set('draft', JSON.stringify(form()));
+  try { fill(JSON.parse(store.get('draft')) || F.TEMPLATES[0]); } catch { fill(F.TEMPLATES[0]); }
+  $('form').addEventListener('input', save);
+  $('open-hire').onclick = () => { $('oops').hidden = true; $('hire').showModal(); };
+  $('cancel').onclick = () => $('hire').close();
+  $('form').onsubmit = async e => {
+    e.preventDefault();
+    const f = form(), no = m => { $('oops').textContent = m; $('oops').hidden = false; };
+    if (!f.name || !f.role) return no('Give the agent a name and a job.');
+    if (live) {
+      try { const r = await fetch('api/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f) }), a = await r.json(); if (!r.ok) return no(a.error); office.update(a); pick(a.id); }
+      catch { return no('The office server did not answer. Is it still running?'); }
+    } else {
+      const id = F.slug(f.name);
+      if (office.agents.some(a => a.id === id)) return no(`There is already an agent called ${f.name}`);
+      join({ ...f, id }); pick(id);
+    }
+    store.set('draft', ''); fill({}); $('hire').close(); render();
+  };
+
+  // ---- pretend agents, for trying the office with nothing connected
+  const JOBS = [['Editing PlayerController.cs', 'Edit'], ['Reading EnemySpawner.cs', 'Read'], ['Running Unity tests', 'Bash'], ['Searching the web', 'WebSearch'], ['Unity Editor: update prefab', 'mcp__unity'], ['Writing SaveSystem.cs', 'Write'], ['Compiling C#', 'Bash'], ['Reading GameManager.cs', 'Read']];
+  const ASKS = ['Should jumping use coyote time?', 'May I? Running Unity tests', 'Which input system should I use?'];
+  const any = a => a[Math.floor(Math.random() * a.length)], wait = (a, b) => new Promise(r => setTimeout(r, (a + Math.random() * (b - a)) * 1000));
+  const here = id => office.agents.some(a => a.id === id);
+  function join(a, start) { office.update({ ...a, hired: a.hired !== false, tools: (a.can || []).flatMap(k => F.TOOLS[k].tools), status: 'idle', task: '', ...start }, Boolean(start)); perform(a.id, start); later(); }
+  async function perform(id, start) {
+    const say = (status, task = '', tool = '') => { if (!here(id) || live) return false; office.update({ id, status, task, tool }); later(); return true; };
+    const boss = /^claude-/.test(id) ? null : id.length % 2 ? 'claude-a' : 'claude-b', give = () => { if (boss && here(boss)) office.visit(boss, id, 'give'); };
+    await (start ? wait(3, 12) : wait(2, 4));
+    while (here(id) && !live) {
+      if (office.agents.find(a => a.id === id).status === 'idle') { if (!say('thinking', boss ? 'Getting started' : 'Reading your message')) return; give(); await wait(3, 6); }
+      for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) {
+        const job = any(JOBS); if (!say('working', ...job)) return; await wait(5, 11);
+        const kind = /tests/.test(job[0]) ? 'tests' : /Compiling/.test(job[0]) ? 'build' : null; if (kind && here(id)) office.moment(id, kind, Math.random() < .75);
+        const r = Math.random();
+        if (r < .14 && !office.agents.some(a => a.status === 'waiting')) { say('waiting', any(ASKS)); await wait(7, 10); }
+        else if (r < .5) { say('thinking', 'Looking at the result'); await wait(2, 5); }
+      }
+      if (!say('done', 'All done')) return; if (boss && here(boss)) office.visit(boss, id, 'return'); await wait(16, 34);
+    }
+  }
+  function demo() {
+    const T = F.TEMPLATES;
+    join({ id: 'claude-a', name: 'Claude: SpaceGame', role: 'Claude Code session in SpaceGame', hired: false }, { status: 'working', task: 'Editing PlayerController.cs', tool: 'Edit' });
+    join({ id: 'claude-b', name: 'Claude: FarmGame', role: 'Claude Code session in FarmGame', hired: false }, { status: 'thinking', task: 'Looking at the result' });
+    [[1, 'idle'], [2, 'waiting', 'Should jumping use coyote time?'], [3, 'working', 'Running Unity tests', 'Bash'], [4, 'working', 'Searching the web', 'WebSearch'], [5, 'idle']].forEach(([i, status, task = '', tool = '']) => join({ ...T[i], id: F.slug(T[i].name) }, { status, task, tool }));
+    $('note').textContent = 'This is a demo with pretend agents and pretend projects.';
+    render();
+  }
+
+  (async () => {
+    try {
+      if (!/^https?:$/.test(location.protocol) || location.hash === '#demo') throw 0;
+      const r = await fetch('api/projects'); projects = await r.json(); if (!r.ok || !Array.isArray(projects)) throw 0;
+      live = true;
+    } catch { return demo(); }
+    $('p-row').hidden = projects.length < 2; projects.forEach(p => $('f-project').append(el('option', p, { value: p })));
+    const online = () => { $('note').textContent = `Live. Watching ${projects.join(' and ')}.`; };
+    office.addEventListener('office-online', online);
+    office.addEventListener('office-offline', () => { $('note').textContent = 'The office server is not answering. This page reconnects by itself.'; });
+    office.connect(''); render();
+  })();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# your own project list, written by the app
+projects.txt
+# who is working, kept between restarts
+/memory/
+# agents hired without a project
+/agents/
+node_modules/
+__pycache__/
+*.log
+.DS_Store
+Thumbs.db
+.vs/

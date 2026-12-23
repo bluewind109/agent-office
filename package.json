@@ -1,0 +1,9 @@
+{
+  "name": "agent-office",
+  "version": "0.1.0",
+  "description": "Create agents and watch them work in a small pixel office",
+  "private": true,
+  "bin": { "agent-office": "server.js" },
+  "scripts": { "start": "node server.js", "test": "node --test" },
+  "engines": { "node": ">=18" }
+}

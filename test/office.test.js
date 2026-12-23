@@ -1,0 +1,176 @@
+'use strict';
+const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
+require('../public/factory.js');
+const F = globalThis.AgentFactory, { translate } = require('../hooks/claude-code.js'), { apply, EVENTS } = require('../install.js');
+process.env.AGENT_OFFICE_MEMORY = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-'));
+process.on('exit', () => fs.rmSync(process.env.AGENT_OFFICE_MEMORY, { recursive: true, force: true }));
+const root = path.join(__dirname, '..'), PORT = 4391, url = `http://127.0.0.1:${PORT}`;
+
+test('agent files survive a round trip', () => {
+  const a = F.parse(F.toMarkdown({ name: 'C# reviewer', role: 'Finds: "bugs" & more', instructions: 'Line one\nLine two', can: ['read'] }));
+  assert.deepEqual([a.id, a.name, a.role, a.instructions, a.tools], ['c-reviewer', 'C# reviewer', 'Finds: "bugs" & more', 'Line one\nLine two', ['Read', 'Grep', 'Glob']]);
+  assert.match(F.slug('ผู้ช่วย'), /^agent-[a-z0-9]+$/);
+  assert.equal(F.parse('---\nname: x-y\ndescription: >\n  two\n  lines\n---\nHi').role, 'two lines');
+});
+
+test('installer keeps existing settings, is repeatable and can be undone', () => {
+  const mine = { permissions: { allow: ['Bash(ls)'] }, hooks: { Stop: [{ hooks: [{ type: 'command', command: 'beep' }] }] } };
+  const once = apply(mine), twice = apply(once);
+  assert.deepEqual(once, twice); assert.equal(once.hooks.Stop.length, 2); assert.equal(Object.keys(once.hooks).length, EVENTS.length);
+  assert.deepEqual(apply(twice, true), mine);
+});
+
+test('hook events become office events', () => {
+  const env = { CLAUDE_PROJECT_DIR: 'D:\\Games\\SpaceGame' }, t = h => translate({ session_id: 'abcdefgh-1', ...h }, env);
+  assert.equal(t({ hook_event_name: 'UserPromptSubmit' }).name, 'Claude: SpaceGame');
+  assert.equal(t({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: 'D:\\Games\\SpaceGame\\Assets\\Player.cs' } }).task, 'Editing Player.cs');
+  assert.equal(t({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'Unity.exe -batchmode -runTests' } }).task, 'Running Unity tests');
+  const p = t({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'rm x', description: 'Delete x' }, agent_id: 'r1', agent_type: 'c-reviewer' });
+  assert.deepEqual([p.agent, p.run, p.status, p.task], ['c-reviewer', 'r1', 'waiting', 'May I? Delete x']);
+});
+
+test('test and build results: clear ones only', () => {
+  const { outcome } = require('../hooks/claude-code.js');
+  const o = (command, tool_response, failed = false, more = {}) => { const r = outcome({ tool_name: 'Bash', tool_input: { command }, tool_response, ...more }, failed); return r ? `${r.kind} ${r.ok}` : 'quiet'; };
+  assert.equal(o('dotnet test', { stdout: 'Passed!  - Failed:     0, Passed:    12' }), 'tests true');
+  assert.equal(o('dotnet test | tail -5', { stdout: 'Failed!  - Failed:     2, Passed:    10' }), 'tests false');
+  assert.equal(o('Unity.exe -batchmode -runTests -testResults r.xml', { stdout: '' }), 'tests true');
+  assert.equal(o('Unity.exe -runTests; cat r.xml', { stdout: '<test-run total="9" passed="8" failed="1">' }), 'tests false');
+  assert.equal(o('Unity.exe -runTests; cat r.xml', { stdout: '<test-run total="9" passed="9" failed="0">' }), 'tests true');
+  assert.equal(o('dotnet build', { stdout: 'Player.cs(4,2): error CS1002: ; expected\n    1 Error(s)' }, true), 'build false');
+  assert.equal(o('dotnet build', { stdout: 'Build succeeded.\n    0 Warning(s)\n    0 Error(s)' }), 'build true');
+  assert.equal(o('npm test | tail', { stdout: 'ok' }), 'quiet'); assert.equal(o('npm test', { backgroundTaskId: 'x' }), 'quiet');
+  assert.equal(o('ls', { stdout: '3 failed' }), 'quiet'); assert.equal(o('git status', {}, true), 'quiet'); assert.equal(o('dotnet test', undefined, true, { is_interrupt: true }), 'quiet');
+  assert.equal(o('dotnet test', undefined, true, { error: 'dotnet: command not found' }), 'quiet');
+  assert.equal(o('', [{ type: 'text', text: '{"summary":{"passed":5,"failed":0}}' }], false, { tool_name: 'mcp__unity-mcp__run_tests' }), 'tests true');
+  assert.equal(o('', { text: 'started' }, false, { tool_name: 'mcp__unity-mcp__run_tests' }), 'quiet');
+});
+
+test('the server, end to end with two projects', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'office-')), A = path.join(tmp, 'SpaceGame'), B = path.join(tmp, 'FarmGame'); fs.mkdirSync(A); fs.mkdirSync(B);
+  const srv = spawn(process.execPath, [path.join(root, 'server.js'), A, B], { env: { ...process.env, PORT } });
+  t.after(() => { srv.kill(); fs.rmSync(tmp, { recursive: true, force: true }); });
+  await new Promise(r => srv.stdout.once('data', r));
+  const post = (p, b, h = {}) => fetch(url + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify(b) });
+  const get = async id => (await (await fetch(url + '/api/agents')).json()).find(a => a.id === id);
+  const job = { name: 'C# reviewer', role: 'Reviews', instructions: 'Look', can: ['read'] };
+
+  assert.equal((await post('/api/agents', { ...job, project: 'FarmGame' })).status, 201);
+  assert.ok(fs.existsSync(path.join(B, '.claude/agents/c-reviewer.md')));
+  assert.equal((await post('/api/agents', { ...job, project: 'FarmGame' })).status, 409);
+  assert.equal((await post('/api/agents', { ...job, project: 'SpaceGame' })).status, 201);
+  assert.deepEqual((await get('c-reviewer')).projects.sort(), ['FarmGame', 'SpaceGame']);
+  assert.equal((await post('/api/agents', { ...job, name: '../../evil', project: 'SpaceGame' })).status, 201);
+  assert.ok(fs.existsSync(path.join(A, '.claude/agents/evil.md')));
+
+  const first = await (await fetch(url + '/api/agents')).json(); assert.deepEqual(first.slice(0, 2).map(a => [a.name, a.status]), [['Claude: SpaceGame', 'idle'], ['Claude: FarmGame', 'idle']]);
+
+  // two copies of one subagent: busy until both finish
+  await post('/api/events', { agent: 'c-reviewer', run: 'a', status: 'working', task: 'One' }); await post('/api/events', { agent: 'c-reviewer', run: 'b', status: 'working', task: 'Two' });
+  assert.equal((await get('c-reviewer')).runs, 2);
+  await post('/api/events', { agent: 'c-reviewer', run: 'a', status: 'done' }); assert.equal((await get('c-reviewer')).status, 'working');
+  await post('/api/events', { agent: 'c-reviewer', run: 'b', status: 'done' }); assert.equal((await get('c-reviewer')).status, 'done');
+
+  // the real hook script, fed the way Claude Code feeds it
+  const hook = h => { const r = spawnSync(process.execPath, [path.join(root, 'hooks/claude-code.js')], { input: JSON.stringify({ session_id: 's1234567', cwd: A, ...h }), env: { ...process.env, AGENT_OFFICE_URL: url, CLAUDE_PROJECT_DIR: A }, encoding: 'utf8' }); assert.equal(r.status, 0); assert.equal(r.stdout + r.stderr, ''); };
+  hook({ hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: A + '/Assets/Enemy.cs' } });
+  const main = async () => { const s = await get('main-spacegame'); return [s.name, s.status, s.task]; };
+  assert.deepEqual(await main(), ['Claude: SpaceGame', 'working', 'Writing Enemy.cs']); assert.equal(await get('session-s1234567'), undefined);
+  assert.equal((await get('main-spacegame')).role, 'Main agent for SpaceGame'); assert.match((await get('main-farmgame')).role, /No news/);
+  // a second session while the first is busy gets its own desk, and leaves it when it ends
+  hook({ session_id: 'other999', hook_event_name: 'UserPromptSubmit' });
+  assert.deepEqual([(await get('session-other999')).name, (await main())[1]], ['Claude: SpaceGame 2', 'working']);
+  hook({ session_id: 'other999', hook_event_name: 'SessionEnd' }); assert.equal(await get('session-other999'), undefined);
+  // the main agent stays when its session ends, and the next session takes the same desk
+  hook({ hook_event_name: 'SessionEnd' }); assert.deepEqual(await main(), ['Claude: SpaceGame', 'idle', '']);
+  hook({ session_id: 'next5555', hook_event_name: 'UserPromptSubmit' }); assert.equal((await main())[1], 'thinking'); assert.equal(await get('session-next5555'), undefined);
+  // Windows and Git Bash spellings of one folder are the same project
+  await post('/api/events', { agent: 'session-next5555', main: true, project: A.toUpperCase().replace(/\//g, '\\') + '\\', status: 'waiting', task: 'Hm?' }); assert.equal((await main())[1], 'waiting');
+
+  // visits and big moments reach the page, in order, without any command output
+  const news = [], stop = new AbortController(), live = await fetch(url + '/api/stream', { signal: stop.signal });
+  (async () => { let s = ''; for await (const c of live.body) { s += Buffer.from(c); let i; while ((i = s.indexOf('\n\n')) >= 0) { if (s.startsWith('data: ')) { const m = JSON.parse(s.slice(6, i)); if (m.type === 'visit' || m.type === 'moment') news.push(Object.values(m).join(' ')); } s = s.slice(i + 2); } } })().catch(() => {});
+  const sub = { session_id: 'next5555', agent_id: 'r9', agent_type: 'c-reviewer' };
+  hook({ ...sub, hook_event_name: 'SubagentStart' });
+  hook({ ...sub, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'dotnet test' }, tool_response: { stdout: 'SECRET Failed: 0, Passed: 3' } });
+  hook({ ...sub, hook_event_name: 'SubagentStop' });
+  await new Promise(r => setTimeout(r, 200)); stop.abort();
+  assert.deepEqual(news, ['visit main-spacegame c-reviewer give', 'moment c-reviewer tests true', 'visit main-spacegame c-reviewer return']);
+
+  // other websites may not touch it
+  assert.equal((await post('/api/agents', job, { Origin: 'https://evil.example' })).status, 403);
+  assert.equal((await fetch(url + '/api/agents', { method: 'POST', body: JSON.stringify(job) })).status, 415);
+  assert.equal((await post('/api/events', { agent: 'x', status: 'dancing' })).status, 400);
+
+  assert.equal((await fetch(url + '/api/agents/evil', { method: 'DELETE' })).status, 200);
+  assert.ok(fs.existsSync(path.join(A, '.claude/agents/evil.md.removed')));
+});
+
+test('the hook stays silent when the office is closed', () => {
+  const r = spawnSync(process.execPath, [path.join(root, 'hooks/claude-code.js')], { input: '{"hook_event_name":"Stop"}', env: { ...process.env, AGENT_OFFICE_URL: 'http://127.0.0.1:9' }, encoding: 'utf8' });
+  assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
+});
+
+test('the launcher asks once, remembers, connects and starts', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-')), app = path.join(tmp, 'My office (1)'), A = path.join(tmp, 'Space Game'), B = path.join(tmp, 'เกมฟาร์ม'), port = '4392';
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  fs.cpSync(root, app, { recursive: true, filter: f => !f.endsWith('projects.txt') && !/[\\/]memory$/.test(f) }); fs.mkdirSync(A); fs.mkdirSync(B);
+  const run = (input, args = []) => new Promise(done => {
+    const c = spawn(process.execPath, ['start.js', ...args], { cwd: app, env: { ...process.env, PORT: port, NO_BROWSER: '1' } }); let out = '';
+    c.stdout.on('data', d => { out += d; if (/office is open: http/.test(out)) done({ out, c }); }); c.stderr.on('data', d => { out += d; }); c.on('exit', code => done({ out, code }));
+    if (input) c.stdin.write(input);
+  });
+  const stop = c => new Promise(r => { c.once('exit', r); c.kill(); });
+  const names = async () => (await fetch(`http://127.0.0.1:${port}/api/projects`)).json();
+
+  const one = await run(`\n"${A}"\n${tmp}/nowhere\n"${A}"\n\n`);
+  assert.ok(one.c, one.out); assert.match(one.out, /at least one folder/); assert.match(one.out, /no folder at/); assert.match(one.out, /already on the list/);
+  assert.deepEqual(await names(), ['Space Game']);
+  assert.ok(JSON.parse(fs.readFileSync(path.join(A, '.claude/settings.local.json'))).hooks.Stop);
+  const again = await run('', [B]); // a second window, adding a project while the first is open
+  assert.equal(again.code, 0); assert.match(again.out, /not watching เกมฟาร์ม yet/);
+  await stop(one.c);
+
+  const before = fs.statSync(path.join(A, '.claude/settings.local.json')).mtimeMs, two = await run('');
+  assert.deepEqual(await names(), ['Space Game', 'เกมฟาร์ม']); assert.doesNotMatch(two.out, /Which projects/);
+  assert.equal(fs.statSync(path.join(A, '.claude/settings.local.json')).mtimeMs, before);
+  await stop(two.c);
+});
+
+test('the office remembers who was busy, and catches up on what it missed', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'recall-')), A = path.join(tmp, 'SpaceGame'), memory = path.join(tmp, 'memory'), port = 4393;
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(A, '.claude/agents'), { recursive: true }); for (const n of ['qa', 'audio', 'writer']) fs.writeFileSync(path.join(A, `.claude/agents/${n}.md`), `---\nname: ${n}\ndescription: x\n---\nHi`);
+  const env = { ...process.env, PORT: port, AGENT_OFFICE_MEMORY: memory, AGENT_OFFICE_URL: `http://127.0.0.1:${port}`, CLAUDE_PROJECT_DIR: A };
+  const open = async () => { const c = spawn(process.execPath, [path.join(root, 'server.js'), A], { env }); await new Promise(r => c.stdout.once('data', r)); return c; };
+  const close = c => new Promise(r => { c.once('exit', r); c.kill(); });
+  const who = async () => Object.fromEntries((await (await fetch(`http://127.0.0.1:${port}/api/agents`)).json()).map(a => [a.id, [a.status, a.task, a.runs || 0].join('|')]));
+  const hook = h => spawnSync(process.execPath, [path.join(root, 'hooks/claude-code.js')], { input: JSON.stringify({ session_id: 's1', ...h }), env });
+  const sub = (id, type, name, more) => hook({ agent_id: id, agent_type: type, hook_event_name: name, ...more });
+
+  let c = await open();
+  hook({ hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { description: 'test it' } });
+  sub('q1', 'qa', 'PreToolUse', { tool_name: 'Bash', tool_input: { description: 'Long batch' } }); sub('a1', 'audio', 'SubagentStart');
+  await close(c); c = await open(); // a plain restart
+  let w = await who(); assert.equal(w.qa, 'working|Long batch|1'); assert.equal(w['main-spacegame'], 'working|Asking for help: test it|0'); assert.equal(w.audio, 'thinking|Getting started|1');
+  await close(c);
+  sub('a1', 'audio', 'SubagentStop'); sub('w1', 'writer', 'SubagentStart'); // while it is closed
+  assert.equal(fs.readFileSync(path.join(memory, 'missed.jsonl'), 'utf8').trim().split('\n').length, 2);
+  c = await open(); w = await who();
+  assert.equal(w.audio, 'idle||0'); assert.equal(w.writer, 'thinking|Getting started|1'); assert.equal(w.qa, 'working|Long batch|1'); assert.ok(!fs.existsSync(path.join(memory, 'missed.jsonl')));
+  sub('q1', 'qa', 'SubagentStop'); assert.match((await who()).qa, /^done/);
+  fs.writeFileSync(path.join(memory, 'missed.jsonl'), JSON.stringify({ at: Date.now() - 1000, agent: 'qa', run: 'q1', status: 'working', task: 'Old', project: A }) + '\n');
+  await close(c); c = await open(); assert.match((await who()).qa, /^idle/); await close(c);
+  // a real order of events: the handback step ends after the agent is already done
+  c = await open();
+  sub('w1', 'writer', 'PreToolUse', { tool_name: 'SubagentHandback' }); assert.equal((await who()).writer, 'working|Handing back the result|1');
+  sub('w1', 'writer', 'SubagentStop'); sub('w1', 'writer', 'PostToolUse', { tool_name: 'SubagentHandback' }); assert.match((await who()).writer, /^done.*\|0$/);
+  sub('w1', 'writer', 'SubagentStart'); sub('w1', 'writer', 'PostToolUse', { tool_name: 'Read' }); assert.match((await who()).writer, /^thinking.*\|1$/); // the same helper, called again
+  hook({ hook_event_name: 'Stop' }); hook({ hook_event_name: 'PostToolUse', tool_name: 'Read' }); assert.match((await who())['main-spacegame'], /^(done|idle)/);
+  hook({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: 'a.cs' } }); await close(c);
+  // old news is not news: 20 silent minutes end a thought, but not a long command
+  const f = path.join(memory, 'state.json'), s = JSON.parse(fs.readFileSync(f)); for (const b of s.busy) b.updated -= 20 * 60e3; fs.writeFileSync(f, JSON.stringify(s));
+  c = await open(); w = await who(); assert.match(w.writer, /^idle/); assert.match(w['main-spacegame'], /^working/); await close(c);
+  fs.writeFileSync(f, '{broken'); fs.writeFileSync(path.join(memory, 'missed.jsonl'), 'junk\n{}\n'); c = await open(); assert.match((await who()).qa, /^idle/); await close(c);
+});
