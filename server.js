@@ -17,7 +17,7 @@ const ORIGINS = (process.env.ORIGINS || '').split(',').map(s => s.trim()).filter
 const STATUSES = ['working', 'thinking', 'waiting', 'error', 'done', 'idle'];
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 const FONTS = Object.fromEntries([400, 700].map(w => [`/fonts/atkinson-${w}.woff2`, [`fonts/atkinson-${w}.woff2`, 'font/woff2']]));
-const FILES = { ...FONTS, '/': ['index.html', 'text/html'], '/office.js': ['office.js', 'text/javascript'], '/factory.js': ['factory.js', 'text/javascript'] };
+const FILES = { ...FONTS, '/': ['index.html', 'text/html'], '/office.js': ['office.js', 'text/javascript'], '/arcade.js': ['arcade.js', 'text/javascript'], '/factory.js': ['factory.js', 'text/javascript'] };
 
 const agents = new Map();  // id -> what the office shows
 const runs = new Map();    // id -> Set of runs in progress, for agents working in parallel

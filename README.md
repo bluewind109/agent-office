@@ -98,6 +98,10 @@ Kylf is the office cat. Click Kylf to say hello. Kylf naps on the couch, looks f
 
 On a break, agents chat, play table tennis, water the plants, and doze off on the couch at night. They stop as soon as there is work. The chats are just for fun and have nothing to do with your project.
 
+## Arcade
+
+Click the arcade machine in the lounge, or **Arcade**, to play **Kylf in Space**. Fly with the arrow keys or WASD, throw yarn with Space, and pause with P. The game pauses by itself when an agent needs you. Agents play on their breaks too. Their scores are made up, but yours are real. High scores stay in your browser.
+
 ## Visits and big moments
 
 When Claude hands work to a subagent, the main agent walks over with a paper, and the subagent brings one back when it is done. If someone cannot leave their desk, the paper flies there.

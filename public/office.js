@@ -247,12 +247,13 @@
       this.out = this.cv.getContext('2d');
       this.cv.addEventListener('click', e => {
         if (this.onCat(e)) return this.pet();
+        if (this.onGame(e)) return this.dispatchEvent(new CustomEvent('arcade-open', { bubbles: true }));
         if (this.onBoard(e)) return this.dispatchEvent(new CustomEvent('board-open', { bubbles: true }));
         const p = this.hit(e);
         this.select(p ? p.a.id : null);
         this.dispatchEvent(new CustomEvent('agent-select', { detail: p ? p.a : null, bubbles: true }));
       });
-      this.cv.addEventListener('mousemove', e => { this.hover = this.onCat(e); this.cv.style.cursor = this.hover || this.onBoard(e) || this.hit(e) ? 'pointer' : ''; });
+      this.cv.addEventListener('mousemove', e => { this.hover = this.onCat(e); this.cv.style.cursor = this.hover || this.onGame(e) || this.onBoard(e) || this.hit(e) ? 'pointer' : ''; });
       this.cv.addEventListener('mouseleave', () => { this.hover = false; });
     }
 
@@ -496,6 +497,7 @@
       this.tree = null;
       if (this.season === 'christmas') this.xmas(side ? W - 19 : Math.round((86 + W - 126) / 2), side ? 249 : this.deskEnd + 98);
       if (this.season === 'halloween') this.pumpkins(side ? W - 19 : Math.round((86 + W - 126) / 2), side ? 247 : this.deskEnd + 98);
+      this.cabinet(side ? W - 124 : 24, side ? 262 : this.deskEnd + 150);
       this.grid();
       // places to spend a break: x, y, facing, sitting, and where to step on and off the couch
       const [bx, by] = L.bar;
@@ -504,6 +506,7 @@
       for (let i = 0; i < n; i++) this.spots.push([Math.round(gap * i + gap / 2), 74, 'back']);
       const b = this.table2; this.spots.push([b.x - 37, b.y + 24, 'right', 0, 0, 'pong'], [b.x + 37, b.y + 24, 'left', 0, 0, 'pong']);
       for (const [gx, gy] of this.greens.filter(q => q[1] !== 132 && q[1] !== this.deskEnd + 10).slice(0, 4)) { const s = gx > 40 ? [gx - 17, gy + 3, 'right'] : [gx + 17, gy + 3, 'left']; this.spots.push([...s, 0, 0, 'water']); }
+      this.spots.push([this.game.x, this.game.y + 13, 'back', 0, 0, 'play']);
       this.spots = this.spots.filter(s => s[3] || this.free(s[0], s[1]));
       this.den = [rx + 56, ry + 35, ry + 58]; // the cat's side of the couch
       const c = this.cat; c.path = []; if (c.x === null || (c.mode === 'nap' && c.den)) { c.den = true; c.x = this.den[0]; c.y = this.den[1]; } else { const q = this.cell(Math.min(c.x, W - 8), Math.min(c.y, H - this.foot)); c.x = q % this.gw * 8 + 4; c.y = Math.floor(q / this.gw) * 8 + 4; }
@@ -564,6 +567,15 @@
         const r = (...a) => this.r(...a);
         r('#2c3550', x - 24, y + 24, 3, 8); r('#2c3550', x + 21, y + 24, 3, 8); this.ob('#2f7d6b', x - 28, y, 56, 24, '#46a08b', '#235f51'); r('#f3f7f2', x - 26, y + 2, 52, 1); r('#f3f7f2', x - 26, y + 19, 52, 1); r('#f3f7f2', x - 26, y + 2, 1, 18); r('#f3f7f2', x + 25, y + 2, 1, 18); r('#cfe3da', x - 26, y + 10, 52, 1); r('#1f5246', x - 27, y + 21, 54, 2);
         r(INK, x - 1, y - 3, 3, 25); r('#e8eef0', x, y - 2, 1, 22);
+      });
+    }
+    cabinet(x, y) { // the arcade machine
+      this.game = { x, y }; this.dim(x, y, 13, 3); this.solid(x - 11, y - 9, 22, 10);
+      this.thing(y, 28, 46, x - 14, y - 45, () => {
+        const r = (...a) => this.r(...a), ob = (...a) => this.ob(...a);
+        ob('#4b3f8f', x - 11, y - 38, 22, 38, '#7a6fc0', '#2f2766'); r('#ff6fb0', x - 10, y - 5, 20, 1); r('#7cc8ff', x - 10, y - 3, 20, 1);
+        ob('#2c2a36', x - 12, y - 44, 24, 9, '#474556'); ob('#0b0918', x - 9, y - 33, 18, 15); ob('#332a6e', x - 12, y - 18, 24, 7, '#5a4fa8');
+        r(INK, x - 7, y - 20, 2, 4); r('#e4572e', x - 8, y - 22, 4, 3); r('#ffd36b', x + 1, y - 16, 2, 2); r('#6fe39a', x + 5, y - 16, 2, 2); r('#1d1940', x - 5, y - 10, 10, 5); r('#ffd36b', x - 1, y - 8, 2, 1);
       });
     }
     sofa(x, y) {
@@ -744,7 +756,7 @@
       const off = !p.path.length && p.spot && p.spot[3] ? [{ x: p.x, y: p.spot[4] }] : []; // step down in front of the couch first
       if (!keep) p.spot = null;
       if (this.calm && this.calm.matches) return this.settle(p);
-      const g = this.goal(p); p.path = [...off, ...this.route(p.x, off.length ? off[0].y : p.y, g[0], g[4] || g[1])]; if (g[4]) p.path.push({ x: g[0], y: g[1] }); p.roam = (p.spot && p.spot[5] === 'pong' ? 26 : 9) + Math.random() * 16;
+      const g = this.goal(p); p.path = [...off, ...this.route(p.x, off.length ? off[0].y : p.y, g[0], g[4] || g[1])]; if (g[4]) p.path.push({ x: g[0], y: g[1] }); p.roam = (p.spot && p.spot[5] === 'pong' ? 26 : p.spot && p.spot[5] === 'play' ? 20 : 9) + Math.random() * 16;
     }
 
     // ------------------------------------------------------------ one frame
@@ -764,6 +776,8 @@
         const left = WALK * (this.roving(p) || p.hurry ? 1.7 : 1) * Math.min(dt, .2);
         this.walk(p, left);
         if (!p.path.length && p.a.status !== 'idle') p.hurry = false;
+        if (p.playing && !(this.resting(p) && p.spot[5] === 'play')) { this.dispatchEvent(new CustomEvent('arcade-score', { detail: { name: p.a.name, score: Math.round(p.playing * (8 + Math.random() * 14)) * 10 } })); p.playing = 0; }
+        if (this.resting(p) && p.spot[5] === 'play') p.playing = (p.playing || 0) + dt;
         if (p.a.status === 'idle' && !p.errand && !p.path.length && p.x !== null && !this.calm.matches && !this.chatting(p) && (p.roam -= dt) <= 0) this.go(p);
       }
       this.breaks(dt); this.prowl(dt);
@@ -783,6 +797,7 @@
 
     // ------------------------------------------------------------ break time
     resting(p) { return p.x !== null && p.a.status === 'idle' && !p.errand && !p.path.length && Boolean(p.spot); }
+    get gamer() { return [...this.people.values()].find(p => this.resting(p) && p.spot[5] === 'play') || null; }
     late() { return this.hour >= 22 || this.hour < 6; }
     dozing(p) { return this.late() && this.resting(p) && Boolean(p.spot[3]) && !this.chatting(p) && !(p.cheer > 0); }
     chatting(p) { return Boolean(this.chat && (this.chat.a === p || this.chat.b === p)); }
@@ -790,7 +805,7 @@
     breaks(dt) {
       const free = [...this.people.values()].filter(p => this.resting(p));
       if (this.invite && !this.calm.matches) { // find a partner for table tennis
-        const s = this.invite, q = free.filter(p => p.spot[5] !== 'pong' && !this.chatting(p) && !this.dozing(p)).sort((a, b) => Math.hypot(a.x - s[0], a.y - s[1]) - Math.hypot(b.x - s[0], b.y - s[1]))[0];
+        const s = this.invite, q = free.filter(p => p.spot[5] !== 'pong' && p.spot[5] !== 'play' && !this.chatting(p) && !this.dozing(p)).sort((a, b) => Math.hypot(a.x - s[0], a.y - s[1]) - Math.hypot(b.x - s[0], b.y - s[1]))[0];
         if (q) { q.want = s; this.invite = null; this.go(q); }
       }
       const c = this.chat;
@@ -799,7 +814,7 @@
         else if ((c.t -= dt) <= 0) { if (c.line === 0) { c.line = 1; c.t = 2.8; } else { this.chat = null; this.quiet = 9 + Math.random() * 12; } }
       } else if ((this.quiet -= dt) <= 0) {
         this.quiet = 4;
-        const pairs = []; for (const a of free) for (const b of free) if (a !== b && a.spot[5] !== 'pong' && b.spot[5] !== 'pong' && Math.hypot(a.x - b.x, a.y - b.y) < 72) pairs.push([a, b]);
+        const pairs = []; for (const a of free) for (const b of free) if (a !== b && !['pong', 'play'].includes(a.spot[5]) && !['pong', 'play'].includes(b.spot[5]) && Math.hypot(a.x - b.x, a.y - b.y) < 72) pairs.push([a, b]);
         const pair = pairs[Math.floor(Math.random() * pairs.length)];
         if (pair) {
           const cat = this.catName, pool = [...CHATS, ...(cat ? [...CAT_CHATS, ...CAT_CHATS] : []), ...SKY_CHATS[this.sky], ...SKY_CHATS[this.sky], ...(this.late() ? [...NIGHT_CHATS, ...NIGHT_CHATS] : []), ...(this.season === 'christmas' && cat ? XMAS_CHATS : [])].filter(q => q !== this.lastChat);
@@ -812,6 +827,7 @@
     // ------------------------------------------------------------ the cat
     get catName() { const v = this.getAttribute('cat'); return v === null ? 'Kylf' : v === 'none' ? '' : v; }
     onCat(e) { const c = this.cat; if (!this.W || !this.catName || c.x === null) return false; const b = this.cv.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * this.W, y = (e.clientY - b.top) / b.height * this.H; return Math.abs(x - c.x) < 11 && y > c.y - 15 && y < c.y + 3; }
+    onGame(e) { const q = this.game; if (!this.W || !q) return false; const b = this.cv.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * this.W, y = (e.clientY - b.top) / b.height * this.H; return Math.abs(x - q.x) < 13 && y > q.y - 45 && y < q.y - 4; }
     onBoard(e) { const q = this.board; if (!this.W || !q) return false; const b = this.cv.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * this.W, y = (e.clientY - b.top) / b.height * this.H; return x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h; }
     pet() {
       const c = this.cat; c.love = 3; c.path = c.den ? c.path : []; if (!c.den) { c.mode = 'sit'; } c.t = Math.max(c.t, 6);
@@ -852,7 +868,16 @@
         r('#fff', Math.round(b.x - 27 + u * 54), Math.round(b.y + 9 + Math.sin(Math.floor(beat) * 2.4) * 5 * f - hop * 11), 2, 2);
         for (const [p, s, hit] of [[two[0], 1, back ? f > .82 : f < .18], [two[1], -1, back ? f < .18 : f > .82]]) { const px = Math.round(p.x + s * (hit ? 9 : 7)), py = Math.round(p.y - (hit ? 15 : 11)); r(INK, px - 2, py - 3, 5, 6); r(s > 0 ? '#e4572e' : '#3f6f9e', px - 1, py - 2, 3, 4); r('#c9a35c', px, py + 3, 1, 2); }
       }
+      if (this.game) { // the machine's screen and sign glow
+        const { x, y } = this.game, u = t * 1.4, on = Math.floor(t * 2) % 2;
+        r('#141030', x - 8, y - 32, 16, 13); for (let i = 0; i < 6; i++) r('#8a86c8', x - 8 + (((i * 5 - Math.floor(t * 6)) % 16) + 16) % 16, y - 31 + i * 7 % 12);
+        const cx = x - 1 + Math.round(Math.sin(u) * 4), cy = y - 25 + Math.round(Math.cos(u * .7) * 3); r('#a99cf0', cx - 2, cy + 1, 5, 1); r('#2c2a36', cx - 1, cy - 1, 3, 2); r('#e6f06a', cx - 1, cy); r('#e6f06a', cx + 1, cy);
+        const j = Math.floor(t * 5) % 22; if (j < 15) r('#c9a35c', x + 6 - j, y - 29 + j % 3, 2, 2); if (on) r('#ff6fb0', cx + 4, cy);
+        r(on ? '#ffd36b' : '#ff9fd0', x - 10, y - 43, 20, 1); r(on ? '#ff9fd0' : '#ffd36b', x - 10, y - 37, 20, 1); // a cat face on the sign
+        r('#e6f06a', x - 3, y - 41, 2, 2); r('#e6f06a', x + 2, y - 41, 2, 2); r('#ff9fb0', x, y - 39); for (const s of [-1, 1]) { r('#8f8ca3', x + (s < 0 ? -7 : 5), y - 40, 3, 1); r('#8f8ca3', x + (s < 0 ? -7 : 5), y - 38, 3, 1); }
+      }
       for (const p of this.people.values()) {
+        if (this.resting(p) && p.spot[5] === 'play' && !this.chatting(p)) { const tap = Math.floor(t * 6 + p.look.seed) % 2, x = Math.round(p.x), y = Math.round(p.y); r(p.look.skin, x - 7, y - 16 - tap, 3, 2); r(p.look.skin, x + 5, y - 17 + tap, 3, 2); }
         if (this.resting(p) && p.spot[5] === 'water' && !this.chatting(p)) {
           const s = p.spot[2] === 'right' ? 1 : -1, x = Math.round(p.x) + s * 8, y = Math.round(p.y) - 12, pour = (t + p.look.seed) % 5 < 2.6;
           this.ob('#5b93c4', x - 3, y - 1, 7, 6, '#8fc0e4'); r(INK, x + s * 4, y - (pour ? 0 : 2), 2, 2); r('#5b93c4', x - 1, y - 3, 3, 1);
@@ -1024,6 +1049,7 @@
       l.globalCompositeOperation = 'lighter';
       const glow = (x, y, rx, ry, c, a) => { if (a < .02) return; const s = this.glow(c); l.globalAlpha = Math.min(1, a); l.drawImage(s, x - rx, y - ry, rx * 2, ry * 2); l.globalAlpha = 1; };
       for (const [x, y, rx, ry, a] of this.lamps) glow(x, y, rx, ry, '255,176,96', a * d);
+      if (this.game) glow(this.game.x, this.game.y - 18, 34, 34, '190,130,255', .7 * d);
       for (const [i, p] of seated) {
         if (p.a.status === 'idle') continue;
         const q = this.desk(i), c = { waiting: '255,205,70', error: '255,90,70', done: '110,230,150' }[p.a.status] || '130,190,255';
