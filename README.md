@@ -86,6 +86,12 @@ Days are kept for 30 days in the `memory` folder on your computer. Set `KEEP_DAY
 
 While its helpers work, the main agent waits at its desk with an hourglass. It does not ring the bell, because it does not need you.
 
+## Mini window
+
+Press **Mini window** for a small office that stays on top of other programs, such as Unity. It follows whoever is working, and turns yellow when someone needs you. Click it to go back to the full office. You can drag it to a corner and resize it.
+
+It needs Chrome or Edge, and the office tab has to stay open. It cannot appear over a program in exclusive full screen.
+
 ## Kylf and break time
 
 Kylf is the office cat. Click Kylf to say hello. Kylf naps on the couch, looks for sunny spots, and keeps the agent that has worked longest company. To rename the cat or do without one, change the `agent-office` tag in `public/index.html`: `cat="Mimi"` or `cat="none"`.
