@@ -118,6 +118,8 @@ static class Office
     static void FindNode()
     {
         var places = new List<string> { "node" };
+        var own = Path.Combine(Home, "node", "node.exe"); // the download for friends brings its own copy
+        if (File.Exists(own)) places.Insert(0, own);
         if (Windows) // a fresh install may not be on the PATH of programs that are already open
             foreach (var v in new[] { "ProgramFiles", "ProgramW6432", "LOCALAPPDATA" })
             {

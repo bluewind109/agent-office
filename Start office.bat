@@ -2,6 +2,7 @@
 rem Double-click to open the office. Drag a project folder onto this file to add it.
 title Agent office
 cd /d "%~dp0"
+if exist "%~dp0node\node.exe" set "PATH=%~dp0node;%PATH%"
 where node >nul 2>nul
 if errorlevel 1 goto nonode
 node start.js %*

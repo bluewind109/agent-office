@@ -7,6 +7,7 @@
 const fs = require('node:fs'), path = require('node:path');
 const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'SubagentStart', 'SubagentStop', 'Stop', 'StopFailure', 'Interrupt', 'SessionEnd'];
 const HOOK = path.join(__dirname, 'hooks', 'claude-code.js').replace(/\\/g, '/');
+const OWN = path.join(__dirname, 'node', 'node.exe'), NODE = fs.existsSync(OWN) ? OWN.replace(/\\/g, '/') : 'node'; // a copy that came with the office, or the installed one
 const ours = h => JSON.stringify([h.command, h.args]).includes('hooks/claude-code.js');
 
 function apply(settings, remove) {
@@ -15,7 +16,7 @@ function apply(settings, remove) {
     hooks[e] = hooks[e].map(g => ({ ...g, hooks: (g.hooks || []).filter(h => !ours(h)) })).filter(g => g.hooks.length);
     if (!hooks[e].length) delete hooks[e];
   }
-  if (!remove) for (const e of EVENTS) hooks[e] = [...(hooks[e] || []), { hooks: [{ type: 'command', command: 'node', args: [HOOK], timeout: 5 }] }];
+  if (!remove) for (const e of EVENTS) hooks[e] = [...(hooks[e] || []), { hooks: [{ type: 'command', command: NODE, args: [HOOK], timeout: 5 }] }];
   const out = { ...settings, hooks };
   if (!Object.keys(hooks).length) delete out.hooks;
   return out;

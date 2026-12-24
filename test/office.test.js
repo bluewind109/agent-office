@@ -251,3 +251,16 @@ test('the office parts join into one script that runs', () => {
   for (const m of ['update', 'draw', 'plan', 'lights', 'person', 'prowl', 'sweep', 'openMini']) assert.equal(typeof made['agent-office'].prototype[m], 'function', m);
   assert.equal(box.AgentOffice, made['agent-office']);
 });
+
+test('the download for friends is complete, private, and uses its own Node.js', t => {
+  const { pack, FILES } = require('../pack.js'), out = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-')), fake = path.join(out, 'fake.exe');
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  for (const f of FILES) assert.ok(fs.existsSync(path.join(root, f)), f);
+  for (const f of ['projects.txt', 'memory', '.git', 'agents']) assert.ok(!FILES.includes(f), f);
+  fs.writeFileSync(fake, 'not a program'); assert.throws(() => pack(fake, out), /not a Windows program/);
+  fs.writeFileSync(fake, 'MZ pretend');
+  try { pack(fake, out); } catch (e) { if (!/zip/.test(e.message)) throw e; } // the folder is made first, and a computer may have no zip tool
+  const dir = path.join(out, 'Agent office'), made = require(path.join(dir, 'install.js')).apply({}, false).hooks.Stop[0].hooks[0];
+  assert.equal(made.command, path.join(dir, 'node', 'node.exe').replace(/\\/g, '/')); assert.ok(made.args[0].endsWith('hooks/claude-code.js'));
+  assert.equal(require('../install.js').apply({}, false).hooks.Stop[0].hooks[0].command, 'node');
+});

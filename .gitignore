@@ -4,6 +4,9 @@ projects.txt
 /memory/
 # agents hired without a project
 /agents/
+# made by pack.js: the download for friends
+/dist/
+/node/
 node_modules/
 __pycache__/
 *.log
