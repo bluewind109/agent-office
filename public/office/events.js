@@ -17,7 +17,7 @@ part(class {
   }
 
   quote(p, kind, chance = 1, file = '') { // rare on purpose, and never two at once
-    if (!this.W || this.asleep || this.quip || this.hush > 0 || (p.quiet || 0) > performance.now() || p.a.status === 'waiting' || Math.random() > chance) return false;
+    if (!this.W || this.asleep || !this.fun('talk') || this.quip || this.hush > 0 || (p.quiet || 0) > performance.now() || p.a.status === 'waiting' || Math.random() > chance) return false;
     const pool = LINES[kind].filter(l => this.catName || !l.includes('Kylf')), name = [...file]; let l = pool[Math.floor(Math.random() * pool.length)];
     l = l.replace('Kylf', () => this.catName).replace('@', () => name.length > 24 ? name.slice(0, 16).join('') + '…' + name.slice(-6).join('') : file);
     this.quip = { p, text: l, t: 3.6 }; this.hush = 20; p.quiet = performance.now() + 60000; return true;
@@ -41,18 +41,18 @@ part(class {
     const calm = this.calm.matches, g = this.guest, all = [...this.people.values()];
     if (g) {
       if (g.path.length) this.walk(g, 46 * Math.min(dt, .2));
-      else if (g.box) { g.dir = 'back'; if ((g.t -= dt) < 1.1) { g.box = false; this.pizza = PIZZA(); if (!this.quip) this.quip = { p: g, text: ['Pizza!', 'Six slices, still hot.', 'Who ordered this?'][Math.floor(Math.random() * 3)], t: 2.4 }; } }
+      else if (g.box) { g.dir = 'back'; if ((g.t -= dt) < 1.1) { g.box = false; this.pizza = PIZZA(); if (!this.quip && this.fun('talk')) this.quip = { p: g, text: ['Pizza!', 'Six slices, still hot.', 'Who ordered this?'][Math.floor(Math.random() * 3)], t: 2.4 }; } }
       else if ((g.t -= dt) <= 0) { if (g.out) this.guest = null; else { g.out = true; g.t = 0; g.path = this.route(g.x, g.y, this.door.x, WALL + 8); } }
     }
     // birthdays: a cake all day, and one small party
     this.dayCheck = (this.dayCheck || 0) - dt;
-    if (this.dayCheck <= 0) { this.dayCheck = 60; for (const p of all) p.cake = birthday(p.a.born); }
+    if (this.dayCheck <= 0) { this.dayCheck = 60; for (const p of all) p.cake = this.off.includes('surprises') ? '' : birthday(p.a.born); }
     const star = !calm && !this.asleep && all.find(p => p.cake && !this.partied.has(p.a.id));
     if (star && (this.cakeIn = (this.cakeIn === undefined ? 25 : this.cakeIn) - dt) <= 0 && !this.news && !this.asking) {
       this.partied.add(star.a.id); this.cakeIn = 40; const d = this.desk(star.seat); this.places.cake = { x: d.x - 20, y: d.y + 10 };
       this.celebrate('cake', star.a.name, `With us for ${star.cake} today. There is cake!`, `Happy birthday, ${star.a.name}!`); this.groove = 0;
     }
-    if (calm || !all.length) { this.bird = null; this.cut = null; this.power = 1; return; }
+    if (calm || !all.length || !this.fun('surprises')) { this.bird = null; this.cut = null; this.power = 1; return; }
     // about one surprise in each office day
     const f = this.fate = this.fate || { at: this.passed + 1.5 + Math.random() * 3, kind: Math.random() < .5 ? 'bird' : 'cut' };
     if (this.passed >= f.at && !this.bird && !this.cut && !this.asking) {

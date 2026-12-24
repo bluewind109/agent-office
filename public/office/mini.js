@@ -47,7 +47,7 @@ part(class {
     if (m.cv.width !== W || m.cv.height !== H) { m.cv.width = m.ink.width = W; m.cv.height = m.ink.height = H; m.x = null; }
     const now = performance.now(), p = this.star(now), k = Math.max(1, Math.round(1.9 * dpr)), w = W / k, h = H / k, floor = this.H - this.foot + 14;
     const at = p ? { x: p.x, y: p.y - 12 } : { x: this.den[0], y: this.den[1] - 4 }, clamp = (v, size, max) => (size >= max ? (max - size) / 2 : Math.max(0, Math.min(max - size, v)));
-    const tx = clamp(at.x - w / 2, w, this.W), ty = clamp(at.y - h / 2, h, floor), glide = m.x === null || this.calm.matches ? 1 : .14;
+    const tx = clamp(at.x - w / 2, w, this.W), ty = clamp(at.y - h / 2, h, floor), glide = m.x === null || this.still.matches ? 1 : .14;
     if (m.x === null) { m.x = tx; m.y = ty; } m.x += (tx - m.x) * glide; m.y += (ty - m.y) * glide; m.w = w; m.h = h;
     const o = m.ink.getContext('2d'), x = Math.round(m.x * k), y = Math.round(m.y * k); // drawn here first, because this page has the fonts
     o.setTransform(1, 0, 0, 1, 0, 0); o.fillStyle = INK; o.fillRect(0, 0, W, H); o.imageSmoothingEnabled = false; o.translate(-x, -y);

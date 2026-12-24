@@ -18,7 +18,7 @@ const TEMPLATE = `<style>
 </style><canvas id="room" role="img"></canvas><section id="box" aria-live="polite"><canvas width="24" height="24" aria-hidden="true"></canvas><div><b></b><i></i><p></p></div></section>`;
 
 class AgentOffice extends HTMLElement {
-  static get observedAttributes() { return ['src', 'day', 'season']; }
+  static get observedAttributes() { return ['src', 'day', 'season', 'off', 'quiet']; }
 
   constructor() {
     super();
@@ -27,7 +27,7 @@ class AgentOffice extends HTMLElement {
     this.selected = null;
     const n = new Date();
     this.hour = n.getHours() + n.getMinutes() / 60;
-    this.cat = { x: null, y: 0, path: [], mode: 'nap', t: 12, right: false, love: 0 }; this.chat = null; this.quiet = 5; this.guest = null; this.bird = null; this.cut = null; this.power = 1; this.fate = null; this.partied = new Set(); this.bugs = []; this.quip = null; this.hush = 0; this.prog = null; this.loot = new Set(); this.news = null; this.mess = {}; this.robot = null; this.swept = false; this.pizza = null; this.meal = ''; this.dance = null; this.groove = 45 + Math.random() * 60; this.hearts = [];
+    this.cat = { x: null, y: 0, path: [], mode: 'nap', t: 12, right: false, love: 0 }; this.chat = null; this.lull = 5; this.guest = null; this.bird = null; this.cut = null; this.power = 1; this.fate = null; this.partied = new Set(); this.bugs = []; this.quip = null; this.hush = 0; this.prog = null; this.loot = new Set(); this.news = null; this.mess = {}; this.robot = null; this.swept = false; this.pizza = null; this.meal = ''; this.dance = null; this.groove = 45 + Math.random() * 60; this.hearts = [];
     this.papers = []; this.bits = []; this.alarm = 0; this.passed = 0; this.dice = Math.floor(Math.random() * 1e6); this.air = null; this.flash = 0; this.strike = 6;
     const root = this.attachShadow({ mode: 'open' });
     root.innerHTML = TEMPLATE;
@@ -47,14 +47,15 @@ class AgentOffice extends HTMLElement {
   }
 
   connectedCallback() {
-    this.calm = matchMedia('(prefers-reduced-motion: reduce)');
+    const still = this.still = matchMedia('(prefers-reduced-motion: reduce)'), office = this;
+    this.calm = { get matches() { return still.matches || office.quiet; } }; // calm: no play. still: no movement at all
     this.sizer = new ResizeObserver(() => this.layout(true));
     this.sizer.observe(this);
     let last = performance.now();
     const loop = () => {
       this.next(loop);
       const now = performance.now();
-      if (now - last < (this.calm.matches ? 500 : 40)) return; // about 24 frames a second suits pixel art
+      if (now - last < (this.still.matches ? 500 : 40)) return; // about 24 frames a second suits pixel art
       const dt = Math.min(5, (now - last) / 1000);
       last = now;
       this.tick(dt);
@@ -73,7 +74,32 @@ class AgentOffice extends HTMLElement {
 
   disconnectedCallback() { this.closeMini(); for (const e of ['pointerdown', 'keydown']) removeEventListener(e, this.wake); if (this.ctx) this.ctx.close(); this.ctx = null; this.beat.cancelAnimationFrame(this.raf); this.sizer.disconnect(); if (this.stream) this.stream.close(); this.stream = null; }
 
-  attributeChangedCallback(name, old, val) { if (name === 'src' && this.isConnected && old !== val && val !== null) this.connect(val); if (name === 'season' && this.W && old !== val) { this.W = 0; this.layout(true); } }
+  attributeChangedCallback(name, old, val) { if (name === 'src' && this.isConnected && old !== val && val !== null) this.connect(val); if (name === 'season' && this.W && old !== val) { this.W = 0; this.layout(true); } if ((name === 'off' || name === 'quiet') && old !== val) this.tidy(old, val); }
+
+  /** quiet: everybody stays calm, and only questions make a sound. off: a list of extras to leave out. */
+  get quiet() { return this.hasAttribute('quiet'); }
+
+  set quiet(on) { this.toggleAttribute('quiet', Boolean(on)); }
+
+  get off() { return (this.getAttribute('off') || '').split(/[\s,]+/).filter(k => EXTRAS.includes(k)); }
+
+  set off(list) { this.setAttribute('off', [...list].join(' ')); }
+
+  fun(key) { return !this.off.includes(key) && !(this.quiet && ['bugs', 'talk', 'surprises', 'breaks'].includes(key)); }
+
+  tidy(old, val) { // something was switched on or off: put away what no longer belongs
+    if (!this.W) return;
+    if (!this.fun('bugs')) this.bugs = [];
+    if (!this.fun('talk')) this.chat = this.quip = null;
+    if (!this.fun('surprises')) { if (this.guest && this.guest.box && this.fun('breaks')) this.pizza = PIZZA(); this.guest = this.bird = this.cut = null; this.power = 1; }
+    if (!this.fun('mess') || this.quiet) this.robot = null;
+    if (!this.fun('breaks')) { this.dance = this.pizza = this.invite = null; if (this.guest) this.guest = null; }
+    if (this.quiet) { const c = this.cat; if (c.path.length) { c.path = []; c.fast = c.fright = false; c.mode = 'sit'; c.t = 9; } this.bits = []; this.alarm = 0; }
+    this.dayCheck = 0;
+    const cat = v => String(v || '').includes('cat'); if (cat(old) !== cat(val)) { this.W = 0; this.layout(); }
+    for (const p of this.people.values()) if (p.a.status === 'idle' && p.spot && !p.errand && p.act !== 'rest' && !this.fun('breaks')) this.go(p);
+    this.talk();
+  }
 
   get sound() { return this.hasAttribute('sound'); }
 
@@ -88,7 +114,7 @@ class AgentOffice extends HTMLElement {
 
   /** Play a chime: 'start', 'done' or 'ask'. Chimes that arrive together are spread out a little. */
   play(name, id = '') {
-    if (!this.sound || !this.ctx || this.ctx.state !== 'running') return false;
+    if (!this.sound || !this.ctx || this.ctx.state !== 'running' || (this.quiet && name !== 'ask')) return false;
     const now = this.ctx.currentTime, at = Math.max(now + .01, this.nextChime || 0);
     if (at > now + 2 && name !== 'ask') return false; // enough at once, but never skip a question
     this.nextChime = at + (name === 'ask' ? .9 : .22);
@@ -194,7 +220,7 @@ class AgentOffice extends HTMLElement {
     if (ok) { if (p.lost >= 2) this.quote(p, kind === 'build' ? 'built' : 'green'); p.lost = 0; } else { p.lost = (p.lost || 0) + 1; this.quote(p, p.lost >= 4 ? 'fail4' : p.lost >= 2 ? 'fail2' : 'fail1', .6); }
     const mine = b => b.of === id || (b.kind === kind && (b.homes || []).some(h => (p.a.projects || []).includes(h)));
     if (ok) { for (const b of this.bugs) if (mine(b)) b.over = true; if (this.calm.matches) this.bugs = this.bugs.filter(b => !b.over); }
-    else if (this.bugs.length < 5) { const d = this.desk(p.seat); this.bugs.push({ of: id, kind, homes: p.a.projects, x: d.x + 24, y: d.y + 47, path: [], age: 0, rest: .6, flee: 0, right: true }); }
+    else if (this.bugs.length < 5 && this.fun('bugs')) { const d = this.desk(p.seat); this.bugs.push({ of: id, kind, homes: p.a.projects, x: d.x + 24, y: d.y + 47, path: [], age: 0, rest: .6, flee: 0, right: true }); }
     if (this.calm.matches) return;
     if (!ok) { this.alarm = 2; return; }
     p.cheer = 2;
@@ -281,7 +307,7 @@ class AgentOffice extends HTMLElement {
 
   draw() {
     if (!this.W) return;
-    const g = this.pen = this.g, t = this.calm && this.calm.matches ? 0 : performance.now() / 1000, sky = this.climate(skyAt(this.hour));
+    const g = this.pen = this.g, t = this.still && this.still.matches ? 0 : performance.now() / 1000, sky = this.climate(skyAt(this.hour));
     const seated = new Map();
     for (const p of this.people.values()) if (p.x !== null && !p.path.length && !this.roving(p) && (p.a.status !== 'idle' || !p.spot)) seated.set(p.seat, p);
     g.drawImage(this.floor, 0, 0);

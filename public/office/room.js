@@ -319,7 +319,7 @@ part(class {
     for (const p of this.people.values()) if (['working', 'thinking'].includes(p.a.status) && !p.path.length) { const m = this.litter(p.a.id); if (m.n < 12 && (m.w += dt) > 75) { m.w = 0; m.n++; } }
   }
 
-  messy(p) { const m = this.mess[p.a.id]; return m && m.n + m.balls > 0 ? m : null; }
+  messy(p) { const m = this.fun('mess') && this.mess[p.a.id]; return m && m.n + m.balls > 0 ? m : null; }
 
   drawMess(p, d, floor) {
     const m = this.messy(p); if (!m) return; const { x, y } = d, h = hash(p.a.id), r = (...a) => this.r(...a), ob = (...a) => this.ob(...a), n = [0, 0, 0]; // notes, cups, paper

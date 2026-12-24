@@ -118,6 +118,7 @@ const LOVES = { write: 'read', research: 'read', review: 'read', audio: 'music',
 const PIZZA = () => ({ left: 6, t: 70, call: 1, ate: new Set() });
 const LOOSE = ['rest', 'read', 'music', 'stretch']; // easy to talk into something else
 
+const EXTRAS = ['bugs', 'talk', 'surprises', 'breaks', 'mess', 'cat']; // what the settings can switch off
 const WEATHER = { clear: { cloud: 0, rain: 0, snow: 0 }, cloudy: { cloud: .8, rain: 0, snow: 0 }, rain: { cloud: .9, rain: .6, snow: 0 }, storm: { cloud: 1, rain: 1, snow: 0 }, snow: { cloud: .75, rain: 0, snow: 1 } };
 const BULBS = ['#ff5a4e', '#ffd36b', '#6fe39a', '#7cc8ff', '#ff9fd0'];
 function seasonNow(d = new Date()) {

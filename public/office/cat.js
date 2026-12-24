@@ -66,7 +66,7 @@ part(class {
     r(INK, x + s * 5 - (s < 0 ? 1 : 0), y - 5, 2, 4); r('#fff', x + s * 5, y - 4); r(INK, x + s * 7, y - 7 + f, 1, 2);
   }
 
-  get catName() { const v = this.getAttribute('cat'); return v === null ? 'Kylf' : v === 'none' ? '' : v; }
+  get catName() { const v = this.getAttribute('cat'); return this.off.includes('cat') ? '' : v === null ? 'Kylf' : v === 'none' ? '' : v; }
 
   pet() {
     const c = this.cat; c.love = 3; c.path = c.den ? c.path : []; if (!c.den) { c.mode = 'sit'; } c.t = Math.max(c.t, 6);

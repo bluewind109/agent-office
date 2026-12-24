@@ -68,11 +68,11 @@ Agent files you already have show up too. **Let go** renames the file to end in 
 
 ## Time
 
-The office day starts at your real time and then runs fast: 24 minutes for a full day, so one hour passes each minute. Change it with **Day length**.
+The office day starts at your real time and then runs fast: 24 minutes for a full day, so one hour passes each minute. Change it in **Settings**.
 
 ## Weather, seasons and desks
 
-The weather outside changes by itself every few office hours. Use **Weather** at the top to keep one kind. It is made up, so it needs no internet or location.
+The weather outside changes by itself every few office hours. Pick one kind in **Settings** to keep it. It is made up, so it needs no internet or location.
 
 Decorations follow today's date: Christmas from December 1 to January 6, and pumpkins from October 18 to 31.
 
@@ -134,9 +134,13 @@ If your system is set to reduce motion, agents stay at their desks and there is 
 
 ## Sound
 
-A short rising chime plays when an agent starts a job, a longer one when it finishes, and a doorbell rings twice when it needs your answer. Each agent has its own pitch. Turn it off with **Sound** at the top.
+A short rising chime plays when an agent starts a job, a longer one when it finishes, and a doorbell rings twice when it needs your answer. Each agent has its own pitch. Turn it off in **Settings**.
 
 Browsers keep a page silent until you click it once, so click anywhere after opening or reloading the office. Keep the tab open to hear it while you work in VS Code.
+
+## Settings and quiet mode
+
+**Quiet mode** is one click in the top bar: no games, no chatter, no visitors. You still see who is working and still hear when an agent needs you. **Settings** has the sound, the length of a day, the weather, and a switch for each extra: Kylf, bugs, small talk, break activities, surprises and messy desks. Your choices are saved in your browser.
 
 ## Put the office in another page
 
@@ -145,7 +149,7 @@ Browsers keep a page silent until you click it once, so click anywhere after ope
 <agent-office src="http://localhost:4141" day="24"></agent-office>
 ```
 
-Add `sound` to the tag for chimes. `day` is how many real minutes a full day takes. `0` follows the real clock. Pages on `localhost` are allowed. For any other address, start the server with `ORIGINS=https://my.site`.
+Add `sound` to the tag for chimes. `day` is how many real minutes a full day takes. `0` follows the real clock. Add `quiet` for quiet mode, and `off="bugs talk"` to leave out extras (`cat`, `bugs`, `talk`, `breaks`, `surprises`, `mess`). Pages on `localhost` are allowed. For any other address, start the server with `ORIGINS=https://my.site`.
 
 The office is written in small files in `public/office/`. The server joins them into one `office.js`, so there is nothing to build.
 

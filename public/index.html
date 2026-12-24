@@ -36,13 +36,8 @@ header>span,header>button{align-self:end}#time{align-self:end;line-height:44px}
   <h1>Agent office</h1>
   <p id="count" role="status">Opening the office</p>
   <span id="time" aria-label="Office time"></span>
-  <label for="speed">Day length
-    <select id="speed"><option value="0">Real time</option><option value="60">1 hour</option><option value="24">24 minutes</option><option value="5">5 minutes</option><option value="1">1 minute</option></select>
-  </label>
-  <label for="weather">Weather
-    <select id="weather"><option value="auto">Changing</option><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain</option><option value="storm">Storm</option><option value="snow">Snow</option></select>
-  </label>
-  <button id="sound" aria-pressed="true">Sound: on</button>
+  <button id="quiet" aria-pressed="false">Quiet mode</button>
+  <button id="open-set">Settings</button>
   <button class="main" id="open-hire">Hire an agent</button>
 </header>
 <style>
@@ -134,6 +129,29 @@ small{font-weight:400;color:var(--soft);font-size:14px}
     <p id="hour-say" role="status"></p>
   </div>
   <p id="day-note" style="margin:0;color:var(--soft);font-size:14px"></p>
+</dialog>
+<style>
+#set{width:min(560px,calc(100vw - 24px))}
+#set header{padding:0;margin-bottom:6px}#set h2{margin:0;flex:1}#set h3{font-size:18px;margin:22px 0 4px}
+.opt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 18px;align-items:center;padding:9px 0;border-top:2px solid #223253;cursor:pointer;color:var(--paper);font-size:16px}
+.opt:first-of-type{border-top:0}.opt b{font-weight:400;font-size:17px}.opt small{color:var(--soft);font-size:14px;line-height:1.35}.opt>:last-child{grid-area:1/2/span 2}
+.opt input{appearance:none;width:52px;height:30px;min-height:0;padding:0;border-radius:15px;background:#223253;border:2px solid var(--line);position:relative;cursor:pointer;margin:0}
+.opt input::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:var(--soft);transition:transform .12s}
+.opt input:checked{background:var(--accent);border-color:var(--accent)}.opt input:checked::after{background:#06213a;transform:translateX(22px)}
+.opt select{width:auto}#extras.hush{opacity:.55}
+@media(forced-colors:active){.opt input{appearance:auto;width:22px;height:22px}}
+#quiet[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#06213a;font-weight:700}
+</style>
+<dialog id="set" aria-labelledby="set-t">
+  <header><h2 id="set-t">Settings</h2><button id="set-close">Close</button></header>
+  <label class="opt" for="s-quiet"><b>Quiet mode</b><small>Everybody stays calm. You still see who is working, and you still hear when an agent needs you.</small><input type="checkbox" role="switch" id="s-quiet"></label>
+  <label class="opt" for="sound"><b>Sound</b><small>A short tune when an agent starts, finishes or needs you.</small><input type="checkbox" role="switch" id="sound"></label>
+  <h3>Time and weather</h3>
+  <label class="opt" for="speed"><b>Length of a day</b><small>How long one day in the office takes.</small><select id="speed"><option value="0">Real time</option><option value="60">1 hour</option><option value="24">24 minutes</option><option value="5">5 minutes</option><option value="1">1 minute</option></select></label>
+  <label class="opt" for="weather"><b>Weather</b><small>What you see through the windows.</small><select id="weather"><option value="auto">Changing</option><option value="clear">Clear</option><option value="cloudy">Cloudy</option><option value="rain">Rain</option><option value="storm">Storm</option><option value="snow">Snow</option></select></label>
+  <h3>Extras</h3>
+  <div id="extras"></div>
+  <p id="set-note" role="status" style="margin:14px 0 0;color:var(--soft);font-size:14px"></p>
 </dialog>
 <style>
 #loot{width:min(720px,calc(100vw - 24px))}
@@ -242,9 +260,22 @@ small{font-weight:400;color:var(--soft);font-size:14px}
   setInterval(() => { $('time').textContent = office.time; }, 200);
 
   // ---- sound
-  const sound = (on, tell) => { office.sound = on; $('sound').setAttribute('aria-pressed', on); $('sound').textContent = on ? 'Sound: on' : 'Sound: off'; if (tell) store.set('sound', on ? 'on' : 'off'); };
+  const sound = on => { office.sound = on; $('sound').checked = on; store.set('sound', on ? 'on' : 'off'); };
   sound(store.get('sound') !== 'off');
-  $('sound').onclick = async () => { const on = !office.sound; sound(on, true); if (on && office.ctx) { try { await office.ctx.resume(); } catch {} office.play('done'); } };
+  $('sound').onchange = async () => { const on = $('sound').checked; sound(on); if (on && office.ctx) { try { await office.ctx.resume(); } catch {} office.play('ask'); } };
+
+  // ---- settings
+  const cat = office.catName || 'Kylf', EXTRAS = [['cat', cat, 'The office cat.'], ['bugs', 'Bugs', 'A bug crawls out of a desk when a test or build fails.'], ['talk', 'Small talk and comments', 'Agents chat on a break and comment on their work.'], ['breaks', 'Break activities', 'Games, music, pizza and dancing. Without this, agents just rest.'], ['surprises', 'Surprises', 'The courier, the pigeon, power cuts and birthdays.'], ['mess', 'Messy desks', 'Cups and paper pile up, and a robot cleans at night.']];
+  $('extras').append(...EXTRAS.map(([k, name, text]) => { const l = el('label', '', { className: 'opt', htmlFor: 's-' + k }), i = el('input', '', { type: 'checkbox', id: 's-' + k }); i.setAttribute('role', 'switch'); i.onchange = () => { const off = new Set(office.off); i.checked ? off.delete(k) : off.add(k); office.off = off; store.set('off', [...off].join(' ')); showSet(); lootChange(); }; l.append(el('b', name), el('small', text), i); return l; }));
+  function showSet() {
+    for (const [k] of EXTRAS) $('s-' + k).checked = !office.off.includes(k);
+    $('s-quiet').checked = office.quiet; $('quiet').setAttribute('aria-pressed', office.quiet); $('extras').classList.toggle('hush', office.quiet);
+    $('set-note').textContent = office.quiet ? 'Quiet mode is on, so most extras rest until you turn it off.' : 'Your choices are saved in this browser.';
+  }
+  const quiet = on => { office.quiet = on; store.set('quiet', on ? 'on' : 'off'); showSet(); };
+  office.off = (store.get('off') || '').split(' '); office.quiet = store.get('quiet') === 'on';
+  $('quiet').onclick = () => quiet(!office.quiet); $('s-quiet').onchange = e => quiet(e.target.checked);
+  $('open-set').onclick = () => { showSet(); $('set').showModal(); }; $('set-close').onclick = () => $('set').close(); showSet();
 
   // ---- mini window
   $('mini').hidden = !AgentOffice.canMini;

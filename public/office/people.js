@@ -63,11 +63,12 @@ part(class {
   choose(p, open) { // something new each time, and the favourite more often
     const love = LOVES[jobOf(p.a)], all = [], calm = this.calm && this.calm.matches, taken = act => [...this.people.values()].some(q => q !== p && q.spot && q.act === act);
     const add = (s, act, n) => all.push([s, act, n * (act === love ? 2.5 : 1) * (act === p.last ? .12 : 1)]);
+    const plain = !this.fun('breaks'); if (plain && open.some(s => !s[5])) open = open.filter(s => !s[5]);
     for (const s of open) {
       if (s[5] === 'dance') continue;
       if (s[5] === 'feed') { if (this.catName && !this.bowl.food && !(performance.now() - this.fed < 150000)) add(s, 'feed', 1.2); continue; }
       if (s[5]) { add(s, s[5], s[5] === 'pong' ? .55 : 1); continue; }
-      add(s, 'rest', s[3] ? .5 : .6); add(s, 'music', .3);
+      add(s, 'rest', s[3] ? .5 : .6); if (plain) continue; add(s, 'music', .3);
       if (s[3]) add(s, 'read', 1.1); else { add(s, 'stretch', .25); if (this.catName && !calm && !taken('tease')) add(s, 'tease', .25); }
     }
     let n = Math.random() * all.reduce((sum, q) => sum + q[2], 0); const got = all.find(q => (n -= q[2]) <= 0) || all[0];
@@ -82,7 +83,7 @@ part(class {
     if (!this.W || p.x === null) return;
     const off = !p.path.length && p.spot && p.spot[3] ? [{ x: p.x, y: p.spot[4] }] : []; // step down in front of the couch first
     if (!keep) p.spot = null;
-    if (this.calm && this.calm.matches) return this.settle(p);
+    if (this.still && this.still.matches) return this.settle(p);
     const g = this.goal(p), start = [p.x, off.length ? off[0].y : p.y]; let way = [];
     if (!keep && p.spot && p.act === 'read' && this.books) { way = this.route(...start, ...this.books); if (way.length) way[way.length - 1].take = true; start.splice(0, 2, ...this.books); } // fetch a book on the way
     p.path = [...off, ...way, ...this.route(...start, g[0], g[4] || g[1])]; if (g[4]) p.path.push({ x: g[0], y: g[1] });
@@ -120,9 +121,10 @@ part(class {
   slice(p) { const z = this.pizza; if (!z || !z.left || z.ate.has(p)) { p.act = 'rest'; return; } z.left--; z.ate.add(p); p.act = p.last = 'snack'; p.at = .01; p.roam = 9 + Math.random() * 4; if (p.a.id === this.selected) this.talk(); }
 
   together(dt, free) { // the pizza and the dance break
+    if (!this.fun('breaks')) return;
     const calm = this.calm.matches, h = this.hour, meal = h >= 12 && h < 13.5 ? 'lunch' : h >= 19 && h < 20.5 ? 'dinner' : '', easy = free.filter(p => LOOSE.includes(p.act) && !p.spot[5] && !this.chatting(p) && !this.dozing(p));
     if (!meal) this.meal = '';
-    else if (this.meal !== meal && free.length) { this.meal = meal; if (calm) this.pizza = PIZZA(); else if (!this.guest) this.order(); }
+    else if (this.meal !== meal && free.length) { this.meal = meal; if (calm || !this.fun('surprises')) this.pizza = PIZZA(); else if (!this.guest) this.order(); }
     const z = this.pizza;
     if (z) {
       for (const p of easy) if (z.left && !z.ate.has(p) && this.near.includes(p.spot)) this.slice(p);
@@ -153,9 +155,9 @@ part(class {
     const c = this.chat;
     if (c) {
       if (!this.resting(c.a) || !this.resting(c.b)) this.chat = null;
-      else if ((c.t -= dt) <= 0) { if (c.line === 0) { c.line = 1; c.t = 2.8; } else { this.chat = null; this.quiet = 9 + Math.random() * 12; } }
-    } else if ((this.quiet -= dt) <= 0) {
-      this.quiet = 4;
+      else if ((c.t -= dt) <= 0) { if (c.line === 0) { c.line = 1; c.t = 2.8; } else { this.chat = null; this.lull = 9 + Math.random() * 12; } }
+    } else if (this.fun('talk') && (this.lull -= dt) <= 0) {
+      this.lull = 4;
       const pairs = []; for (const a of free) for (const b of free) if (a !== b && [a, b].every(q => !q.spot[5] && ['rest', 'read', 'snack'].includes(q.act)) && Math.hypot(a.x - b.x, a.y - b.y) < 72) pairs.push([a, b]);
       const pair = pairs[Math.floor(Math.random() * pairs.length)];
       if (pair) {
