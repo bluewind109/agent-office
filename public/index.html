@@ -397,12 +397,13 @@ small{font-weight:400;color:var(--soft);font-size:14px}
     await (start ? wait(3, 12) : wait(2, 4));
     while (here(id) && !live) {
       if (office.agents.find(a => a.id === id).status === 'idle') { if (!say('thinking', boss ? 'Getting started' : 'Reading your message')) return; give(); await wait(3, 6); }
-      for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) {
-        const job = any(JOBS); if (!say('working', ...job)) return; await wait(5, 11);
+      const pet = Math.random() < .3 && any(JOBS.filter(j => /^Editing|^Writing/.test(j[0]))); // sometimes one file needs many changes
+      for (let i = 0, n = pet ? 6 : 2 + Math.floor(Math.random() * 3); i < n; i++) {
+        const job = pet || any(JOBS); if (!say('working', ...job)) return; await wait(5, 11);
         const kind = /tests/.test(job[0]) ? 'tests' : /Compiling/.test(job[0]) ? 'build' : null; if (kind && here(id)) office.moment(id, kind, Math.random() < .75);
         const r = Math.random();
         if (r < .14 && !office.agents.some(a => a.status === 'waiting')) { say('waiting', any(ASKS)); await wait(7, 10); }
-        else if (r < .5) { say('thinking', 'Looking at the result'); await wait(2, 5); }
+        else if (r < .5 || pet) { say('thinking', 'Looking at the result'); await wait(2, 5); }
       }
       if (!say('done', 'All done')) return; office.progress = { ...office.progress, jobs: office.progress.jobs + 1 }; if (boss && here(boss)) office.visit(boss, id, 'return'); await wait(16, 34);
     }

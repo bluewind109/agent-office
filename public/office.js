@@ -173,6 +173,14 @@
     r(INK, x - 7, y - 20, 2, 4); r('#e4572e', x - 8, y - 22, 4, 3); r('#ffd36b', x + 1, y - 16, 2, 2); r('#6fe39a', x + 5, y - 16, 2, 2); r(gold ? '#5c3a08' : '#1d1940', x - 5, y - 10, 10, 5); r('#ffd36b', x - 1, y - 8, 2, 1);
   }
 
+  // What agents say about their real work. @ is the file. Ready-made lines, so talking costs nothing.
+  const LINES = {
+    edit5: ['@ again?', 'Me and @, old friends.', 'One more change to @.'], edit10: ['That was change number 10 in @.', '@ knows me by name now.'], read4: ['Reading @ again.', 'What does @ do again?'],
+    fail1: ['Hm. I can fix that.', 'A bug! Kylf!', 'So close.'], fail2: ['Again? Really?', 'It does not like me.'], fail4: ['Not my day.', 'I need a coffee.'],
+    green: ['Green at last!', 'Finally, all green!'], built: ['It builds again!'], tests: ['Fingers crossed.', 'Please be green.'], compile: ['Compiling. Coffee?'], search: ['Where did I see that?', 'It is here somewhere.'], web: ['The internet will know.'],
+    long: ['This is a big one.', 'Still going.'], day: ['Long day.', 'Two hours already?'], helpers: ['I have a good team.', 'Teamwork!'], finish: ['Finally done!', 'That was a big one.'], error: ['Ouch.'],
+  };
+
   // Small talk. One says the first line, the other answers.
   const CHATS = [
     ['Coffee?', 'Always.'], ['It works on my machine.', 'Then ship your machine.'], ['Tabs or spaces?', 'Yes.'], ['Found a bug!', 'That is a feature.'], ['Nice sweater.', 'It has pockets!'],
@@ -280,7 +288,7 @@
       this.selected = null;
       const n = new Date();
       this.hour = n.getHours() + n.getMinutes() / 60;
-      this.cat = { x: null, y: 0, path: [], mode: 'nap', t: 12, right: false, love: 0 }; this.chat = null; this.quiet = 5; this.prog = null; this.loot = new Set(); this.news = null; this.mess = {}; this.robot = null; this.swept = false; this.pizza = null; this.meal = ''; this.dance = null; this.groove = 45 + Math.random() * 60; this.hearts = [];
+      this.cat = { x: null, y: 0, path: [], mode: 'nap', t: 12, right: false, love: 0 }; this.chat = null; this.quiet = 5; this.bugs = []; this.quip = null; this.hush = 0; this.prog = null; this.loot = new Set(); this.news = null; this.mess = {}; this.robot = null; this.swept = false; this.pizza = null; this.meal = ''; this.dance = null; this.groove = 45 + Math.random() * 60; this.hearts = [];
       this.papers = []; this.bits = []; this.alarm = 0; this.passed = 0; this.dice = Math.floor(Math.random() * 1e6); this.air = null; this.flash = 0; this.strike = 6;
       const root = this.attachShadow({ mode: 'open' });
       root.innerHTML = TEMPLATE;
@@ -393,7 +401,7 @@
         p = { a: { id: agent.id, name: agent.id, status: 'idle', task: '' }, look: lookOf(agent.id), seat, spot: null, path: [], x: null, dir: 'front', roam: 0 };
         this.people.set(agent.id, p);
       }
-      p.a = { ...p.a, ...agent };
+      const task = p.a.task; p.a = { ...p.a, ...agent };
       if (!STATUS[p.a.status]) p.a.status = 'working';
       if (before !== p.a.status) p.since = performance.now();
       const busy = s => s && s !== 'idle' && s !== 'done' && s !== 'holding';
@@ -402,6 +410,7 @@
       if (!settled && p.a.status === 'waiting' && before !== 'waiting') this.play('ask', agent.id);
       else if (!settled && busy(p.a.status) && !busy(before)) this.play('start', agent.id);
       if (!settled && p.a.status === 'done' && before !== 'done') this.play('done', agent.id);
+      if (!settled) this.notice(p, before, task, busy);
       p.newest = performance.now();
       this.layout();
       if (this.W && p.x === null) { if (settled) this.settle(p); else { p.x = this.door.x; p.y = WALL + 8; this.go(p); } }
@@ -411,6 +420,27 @@
       } else if ((before === 'idle') !== (p.a.status === 'idle')) this.go(p);
       this.talk();
     }
+    /** Something worth a comment? Only facts that really happened. */
+    notice(p, before, was, busy) {
+      const s = p.a.status, task = p.a.task || '', fresh = s === 'working' && (before !== s || was !== task);
+      if (busy(s) && !busy(before)) { p.files = {}; p.long = false; }
+      if (s === 'done' && before !== 'done' && p.files && p.long) this.quote(p, 'finish', 1);
+      if (s === 'error' && before !== s) this.quote(p, 'error', 1);
+      if (s === 'holding' && before !== s) this.quote(p, 'helpers', .4);
+      if (!fresh) return;
+      const m = /^(Editing|Writing|Reading) (\S.*\.\w+)$/.exec(task);
+      if (m) {
+        const read = m[1] === 'Reading', key = (read ? 'r:' : 'w:') + m[2], n = (p.files = p.files || {})[key] = (p.files[key] || 0) + 1;
+        if (!read && n === 5) this.quote(p, 'edit5', 1, m[2]); else if (!read && n === 10) this.quote(p, 'edit10', 1, m[2]); else if (read && n === 4) this.quote(p, 'read4', 1, m[2]);
+      } else if (/\btests$/i.test(task)) this.quote(p, 'tests', .35); else if (/^Compiling/.test(task)) this.quote(p, 'compile', .3); else if (/^Searching the code|^Looking for files/.test(task)) this.quote(p, 'search', .12); else if (/^Searching the web/.test(task)) this.quote(p, 'web', .25);
+    }
+    quote(p, kind, chance = 1, file = '') { // rare on purpose, and never two at once
+      if (!this.W || this.asleep || this.quip || this.hush > 0 || (p.quiet || 0) > performance.now() || p.a.status === 'waiting' || Math.random() > chance) return false;
+      const pool = LINES[kind].filter(l => this.catName || !l.includes('Kylf')), name = [...file]; let l = pool[Math.floor(Math.random() * pool.length)];
+      l = l.replace('Kylf', () => this.catName).replace('@', () => name.length > 24 ? name.slice(0, 16).join('') + '…' + name.slice(-6).join('') : file);
+      this.quip = { p, text: l, t: 3.6 }; this.hush = 20; p.quiet = performance.now() + 60000; return true;
+    }
+
     /** One agent hands work to another ('give'), or a helper brings the result back ('return'). */
     visit(from, to, kind = 'give') {
       if (!this.W || this.asleep || this.calm.matches) return;
@@ -450,6 +480,10 @@
       const p = this.people.get(id); if (!p || !this.W || this.asleep) return;
       p.mood = { ok, kind, t: 3.2 }; this.talk();
       p.fails = ok ? 0 : (p.fails || 0) + 1; if (p.fails > 1) { const m = this.litter(id); m.balls = Math.min(4, m.balls + 1); }
+      if (ok) { if (p.lost >= 2) this.quote(p, kind === 'build' ? 'built' : 'green'); p.lost = 0; } else { p.lost = (p.lost || 0) + 1; this.quote(p, p.lost >= 4 ? 'fail4' : p.lost >= 2 ? 'fail2' : 'fail1', .6); }
+      const mine = b => b.of === id || (b.kind === kind && (b.homes || []).some(h => (p.a.projects || []).includes(h)));
+      if (ok) { for (const b of this.bugs) if (mine(b)) b.over = true; if (this.calm.matches) this.bugs = this.bugs.filter(b => !b.over); }
+      else if (this.bugs.length < 5) { const d = this.desk(p.seat); this.bugs.push({ of: id, kind, homes: p.a.projects, x: d.x + 24, y: d.y + 47, path: [], age: 0, rest: .6, flee: 0, right: true }); }
       if (this.calm.matches) return;
       if (!ok) { this.alarm = 2; return; }
       p.cheer = 2;
@@ -873,7 +907,9 @@
         if (p.a.status === 'idle' && !p.errand && !p.path.length && p.x !== null && !this.calm.matches && !this.chatting(p) && (p.roam -= dt) <= 0) this.go(p);
       }
       if (this.news && (this.news.t -= dt) <= 0) { this.news = null; this.talk(); }
-      this.litters(dt); this.sweep(dt);
+      this.litters(dt); this.sweep(dt); this.crawl(dt);
+      this.hush -= dt; if (this.quip && ((this.quip.t -= dt) <= 0 || !this.people.has(this.quip.p.a.id) || this.quip.p.a.status === 'waiting')) this.quip = null;
+      for (const p of this.people.values()) if (['working', 'thinking'].includes(p.a.status)) { p.hours = (p.hours || 0) + dt; if (!p.long && p.busyFrom && performance.now() - p.busyFrom > 600000) { p.long = true; this.quote(p, 'long'); } if (p.hours > 7200 && !p.tired) p.tired = this.quote(p, 'day'); }
       this.breaks(dt); this.prowl(dt);
       this.alarm = Math.max(0, this.alarm - dt);
       this.papers = this.papers.filter(q => (q.t += dt) < q.T);
@@ -887,6 +923,38 @@
         if (d <= left) { o.x = t.x; o.y = t.y; o.path.shift(); left -= d; if (t.take) o.hold = true; }
         else { o.x += dx / d * left; o.y += dy / d * left; o.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'back' : 'front'; if (Math.abs(dx) > .5) o.right = dx > 0; left = 0; }
       }
+    }
+
+    // ------------------------------------------------------------ bugs: they come out of a failed test, and stay until it passes
+    crawl(dt) {
+      const c = this.cat, cat = this.catName && c.x !== null && !c.den;
+      this.bugs = this.bugs.filter(b => {
+        b.age += dt; if (!this.people.has(b.of) || b.age > 900) b.over = true;
+        if (b.over) b.end = (b.end || 0) + dt;
+        if (this.calm.matches) return !b.over;
+        if (b.over && (b.end > 25 || (!this.catName && b.end > 4))) { this.puff(b); return false; }
+        const near = cat ? Math.hypot(c.x - b.x, c.y - b.y) : 1e9;
+        if (!b.over && near < 34 && b.flee <= 0 && c.path.length) { // run!
+          let best = null, far = 0; for (let i = 0; i < 8; i++) { const n = Math.floor(Math.random() * this.map.length); if (this.map[n]) continue; const x = n % this.gw * 8 + 4, y = Math.floor(n / this.gw) * 8 + 4, d = Math.hypot(x - c.x, y - c.y) - Math.hypot(x - b.x, y - b.y) * .4; if (d > far) { far = d; best = [x, y]; } }
+          if (best) b.path = this.route(b.x, b.y, ...best); b.flee = 1.6;
+        }
+        b.flee -= dt;
+        if (b.path.length) { this.walk(b, (b.over ? 9 : b.flee > 0 ? 115 : 20) * Math.min(dt, .2)); b.rest = 1 + Math.random() * 3; }
+        else if (!this.free(b.x, b.y)) { const i = this.cell(b.x, b.y); b.x = i % this.gw * 8 + 4; b.y = Math.floor(i / this.gw) * 8 + 4; }
+        else if ((b.rest -= dt) <= 0) for (let i = 0; i < 12; i++) { const x = b.x + (Math.random() - .5) * 130, y = b.y + (Math.random() - .5) * 90; if (this.free(x, y)) { b.path = this.route(b.x, b.y, x, y); break; } }
+        return true;
+      });
+    }
+    puff(b) { for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28, v = 14 + Math.random() * 26; this.bits.push({ x: b.x, y: b.y - 3, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 14, c: ['#fff8ea', '#d8cdb8', '#ff8d7e'][i % 3], t: .5 + Math.random() * .4, s: 0 }); } }
+    get prey() { // the bug the cat is after: a beaten one first, otherwise only now and then
+      const c = this.cat, by = (a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y);
+      return this.bugs.filter(b => b.over).sort(by)[0] || (c.hunt > 0 && this.bugs.slice().sort(by)[0]) || null;
+    }
+    drawBug(b, t) {
+      const x = Math.round(b.x), y = Math.round(b.y), go = b.path.length, f = go ? Math.floor(t * (b.flee > 0 ? 18 : 9)) % 2 : 0, s = b.right ? 1 : -1, r = (...a) => this.r(...a);
+      r('rgba(30,12,16,.3)', x - 5, y, 11, 1); for (const i of [-3, 0, 3]) { r(INK, x + i + (f ? 1 : 0), y - 1, 1, 2); r(INK, x + i + (f ? 0 : 1), y - 7, 1, 1); }
+      r(INK, x - 5, y - 6, 11, 6); r(b.over ? '#8d93a3' : '#d6453a', x - 4, y - 5, 9, 4); r(b.over ? '#b9c0cf' : '#ff8d7e', x - 3, y - 5, 5, 1); r(INK, x, y - 5, 1, 4); r(INK, x - 3, y - 3); r(INK, x + 3, y - 4);
+      r(INK, x + s * 5 - (s < 0 ? 1 : 0), y - 5, 2, 4); r('#fff', x + s * 5, y - 4); r(INK, x + s * 7, y - 7 + f, 1, 2);
     }
 
     // ------------------------------------------------------------ desks that fill up, and the night robot
@@ -1010,6 +1078,13 @@
       if (!this.catName || !this.W || c.x === null || this.calm.matches) return;
       const bot = this.robot; if (bot && bot.on) { if (this.alarm > 1.9) { bot.on = bot.rider = false; const i = this.cell(c.x, c.y); c.x = i % this.gw * 8 + 4; c.y = Math.floor(i / this.gw) * 8 + 4; } else { c.x = bot.x; c.y = bot.y; c.mode = 'sit'; c.t = 6; return; } }
       if (this.alarm > 1.9 && !c.path.length) { c.t = 0; c.fast = true; c.fright = true; } // that noise!
+      const go = (x, y, mode, fast) => { const from = c.den ? [{ x: c.x, y: this.den[2] }] : []; c.path = [...from, ...this.route(c.x, from.length ? this.den[2] : c.y, x, y)]; c.exit = from[0] || null; c.next = mode; c.toDen = c.den = false; c.fast = fast; };
+      if (this.bugs.length) { c.hunt = (c.hunt === undefined ? -3 : c.hunt) - dt; if (c.hunt < -26) c.hunt = 7; } else c.hunt = -12;
+      const prey = !c.fright && c.love <= 0 && !(c.exit && c.path[0] === c.exit) && this.prey;
+      if (prey) {
+        if (prey.over && !c.den && Math.hypot(prey.x - c.x, prey.y - c.y) < 11) { this.bugs.splice(this.bugs.indexOf(prey), 1); this.puff(prey); c.path = []; c.fast = false; c.mode = 'sit'; c.t = 7; if (!this.bugs.some(b => b.over)) { this.hearts.push({ x: c.x, y: c.y - 12, t: 1.6, s: 1 }); } return; }
+        if ((c.aim = (c.aim || 0) - dt) <= 0) { c.aim = .45; go(prey.x, prey.y, 'sit', true); }
+      }
       if (c.path.length) { this.walk(c, (c.fast ? 95 : 30) * Math.min(dt, .2)); if (!c.path.length) { c.fast = false; c.mode = c.next; c.den = c.next === 'nap' && c.toDen; c.t = c.next === 'nap' ? 30 + Math.random() * 35 : 9 + Math.random() * 13; } return; }
       const send = (x, y, mode, fast, den) => { const from = c.den ? [{ x: c.x, y: this.den[2] }] : []; c.path = [...from, ...this.route(c.x, from.length ? this.den[2] : c.y, x, den ? this.den[2] : y)]; if (den) c.path.push({ x, y }); c.next = mode; c.toDen = Boolean(den); c.den = false; c.fast = Boolean(fast); };
       if (!c.fright && c.love <= 0) { // toys first, then dinner
@@ -1118,6 +1193,7 @@
       const shaking = [...this.people.values()].some(p => this.shaking(p)), list = this.things.filter(q => !(q.gift && shaking)).map(q => ({ y: q.base, f: () => g.drawImage(q.c, q.x, q.y) }));
       for (let i = 0; i < this.cols * this.rows; i++) { const d = this.desk(i); list.push({ y: d.y + 47, f: () => this.chair(d.x, d.y + 47, seated.has(i) && !this.up(seated.get(i))) }); }
       for (const p of this.people.values()) if (this.messy(p)) { const d = this.desk(p.seat); list.push({ y: d.y + 35.6, f: () => this.drawMess(p, d) }, { y: d.y + 34, f: () => this.drawMess(p, d, true) }); }
+      for (const b of this.bugs) list.push({ y: b.y, f: () => this.drawBug(b, t) });
       if (this.robot) list.push({ y: this.robot.y - .1, f: () => this.drawRobot(t) });
       if (this.places.tank) { const { x, y } = this.places.tank; list.push({ y: y + .1, f: () => { for (const [i, c, h] of [[0, '#ff8a3c', 19], [1, '#ffd36b', 16]]) { const u = Math.sin(t * (.5 + i * .17) + i * 2), a = Math.round(x + u * 12), b = y - h + Math.round(Math.sin(t * 1.3 + i) * 1), s = Math.cos(t * (.5 + i * .17) + i * 2) > 0 ? 1 : -1; this.r(c, a - 2, b - 1, 4, 3); this.r(c, a - s * 3 - (s < 0 ? 0 : 1), b - 1 + Math.floor(t * 4) % 2, 2, 2); this.r(INK, a + (s > 0 ? 1 : -2), b - 1); } for (let i = 0; i < 2; i++) { const f = t ? (t * .5 + i * .5) % 1 : .4; this.r('#d8f2ff', x + 7 + i, y - 16 - Math.floor(f * 7)); } } }); }
       if (this.places.record) { const { x, y } = this.places.record; list.push({ y: this.places.record.y + 29.5, f: () => { const k = this.dance && t ? Math.floor(t * 8) % 4 : 0; this.r('#5a5870', x - 5 + [0, 6, 6, 0][k], y - 9 + [0, 0, 5, 5][k], 1, 1); } }); }
@@ -1406,12 +1482,15 @@
     }
 
     speech(o, k, dpr) { // what someone is saying, in real text
-      const c = this.chat; if (!c) return;
-      const p = c.line ? c.b : c.a, size = Math.round(14 * dpr), pad = 8 * dpr; o.font = `400 ${size}px "Atkinson Hyperlegible", system-ui, "Segoe UI", sans-serif`;
-      const w = o.measureText(c.words[c.line]).width + pad * 2, h = size + pad * 1.3, tip = p.x * k, x = Math.max(4 * dpr, Math.min(this.W * k - w - 4 * dpr, tip - w / 2)), y = Math.max(2 * dpr, (p.y - 30) * k - h);
+      if (this.chat) { const c = this.chat; this.balloon(o, k, dpr, c.line ? c.b : c.a, c.words[c.line]); }
+      if (this.quip) this.balloon(o, k, dpr, this.quip.p, this.quip.text);
+    }
+    balloon(o, k, dpr, p, text) {
+      const size = Math.round(14 * dpr), pad = 8 * dpr; o.font = `400 ${size}px "Atkinson Hyperlegible", system-ui, "Segoe UI", sans-serif`;
+      const w = o.measureText(text).width + pad * 2, h = size + pad * 1.3, tip = p.x * k, x = Math.max(4 * dpr, Math.min(this.W * k - w - 4 * dpr, tip - w / 2)), y = Math.max(2 * dpr, (p.y - 30) * k - h);
       const box = (g, c) => { o.fillStyle = c; o.fillRect(x - g + k, y - g, w + g * 2 - k * 2, h + g * 2); o.fillRect(x - g, y - g + k, w + g * 2, h + g * 2 - k * 2); };
       box(k, INK); o.fillRect(tip - 3 * k, y + h, 6 * k, 3 * k); box(0, '#fffaf0'); o.fillRect(tip - 2 * k, y + h - k, 4 * k, 2 * k); o.fillRect(tip - k, y + h + k, 2 * k, k);
-      o.fillStyle = '#2b1f2b'; o.fillText(c.words[c.line], x + w / 2, y + h / 2 + dpr);
+      o.fillStyle = '#2b1f2b'; o.fillText(text, x + w / 2, y + h / 2 + dpr);
     }
 
     names(o, k, dpr) { // real text at full resolution, so it stays sharp and any alphabet works

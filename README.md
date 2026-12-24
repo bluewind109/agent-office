@@ -100,6 +100,12 @@ On a break, agents get coffee, chat, take a book from the shelf, listen to music
 
 Each job has a favourite, and everyone stops as soon as there is work. Click an agent to read what they are doing. The chats are just for fun and have nothing to do with your project.
 
+## Bugs you can see
+
+When a test run or build fails, a small red bug crawls out of that agent's desk. Kylf chases it now and then, but it always gets away. Once the tests or build pass again, he catches it. There are never more than five at a time.
+
+Agents also comment on their work now and then, for example when they change the same file for the fifth time. The lines are ready-made and only the file name is filled in, so this uses no tokens.
+
 ## Trophies
 
 Finished jobs earn things for the office: a fish tank at 10, a hat for Kylf at 25, a neon sign at 50, a record player at 100, a golden arcade machine at 200 and a statue at 400. Click **Trophies** to see what is next and to pick the hat. There are also trophies for special moments, like ten test runs in a row without a failure. Work from before counts too, as far as the day log goes back.
