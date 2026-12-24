@@ -147,7 +147,9 @@ Browsers keep a page silent until you click it once, so click anywhere after ope
 
 Add `sound` to the tag for chimes. `day` is how many real minutes a full day takes. `0` follows the real clock. Pages on `localhost` are allowed. For any other address, start the server with `ORIGINS=https://my.site`.
 
-You can also use `office.js` with no server:
+The office is written in small files in `public/office/`. The server joins them into one `office.js`, so there is nothing to build.
+
+You can also use it with no server. Write the one file with `node bundle.js my-page/office.js`, then:
 
 ```js
 const office = document.querySelector('agent-office');

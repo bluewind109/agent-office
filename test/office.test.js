@@ -242,3 +242,12 @@ test('agents remember the day they first showed up, but passing sessions do not'
   for (const a of list) assert.equal(Boolean(a.born), Boolean(a.hired || a.main), a.id);
   assert.equal(list.find(a => a.id === 'tester').born, then); assert.ok(list.find(a => a.id === 'writer').born > then); assert.equal(p.met['session-1234'], undefined);
 });
+
+test('the office parts join into one script that runs', () => {
+  const { bundle, PARTS } = require('../bundle.js'), here = fs.readdirSync(path.join(root, 'public', 'office')).filter(f => f.endsWith('.js')).map(f => f.slice(0, -3));
+  assert.deepEqual([...PARTS].sort(), here.sort()); // a new file must be added to the list
+  const vm = require('node:vm'), made = {}, box = { document: { currentScript: null }, HTMLElement: class {}, customElements: { get: () => undefined, define: (n, c) => { made[n] = c; } } };
+  vm.runInNewContext(bundle(), box);
+  for (const m of ['update', 'draw', 'plan', 'lights', 'person', 'prowl', 'sweep', 'openMini']) assert.equal(typeof made['agent-office'].prototype[m], 'function', m);
+  assert.equal(box.AgentOffice, made['agent-office']);
+});

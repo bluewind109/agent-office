@@ -5,6 +5,7 @@
 'use strict';
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 require('./public/factory.js');
+const { bundle } = require('./bundle.js');
 const { slug, title, toMarkdown, parse } = globalThis.AgentFactory;
 
 const PORT = Number(process.env.PORT || 4141);
@@ -17,7 +18,7 @@ const ORIGINS = (process.env.ORIGINS || '').split(',').map(s => s.trim()).filter
 const STATUSES = ['working', 'thinking', 'waiting', 'error', 'done', 'idle'];
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 const FONTS = Object.fromEntries([400, 700].map(w => [`/fonts/atkinson-${w}.woff2`, [`fonts/atkinson-${w}.woff2`, 'font/woff2']]));
-const FILES = { ...FONTS, '/': ['index.html', 'text/html'], '/office.js': ['office.js', 'text/javascript'], '/arcade.js': ['arcade.js', 'text/javascript'], '/factory.js': ['factory.js', 'text/javascript'] };
+const FILES = { ...FONTS, '/': ['index.html', 'text/html'], '/office.js': [bundle, 'text/javascript'], '/arcade.js': ['arcade.js', 'text/javascript'], '/factory.js': ['factory.js', 'text/javascript'] };
 
 const agents = new Map();  // id -> what the office shows
 const runs = new Map();    // id -> Set of runs in progress, for agents working in parallel
@@ -300,7 +301,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x').pathname, at = `${req.method} ${url}`;
     if (!guard(req, res)) return json(403, { error: 'This origin is not allowed. See ORIGINS in the README.' });
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-    if (req.method === 'GET' && FILES[url]) { res.writeHead(200, { 'Content-Type': FILES[url][1] + (/^text/.test(FILES[url][1]) ? '; charset=utf-8' : ''), 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(path.join(__dirname, 'public', FILES[url][0]))); }
+    if (req.method === 'GET' && FILES[url]) { res.writeHead(200, { 'Content-Type': FILES[url][1] + (/^text/.test(FILES[url][1]) ? '; charset=utf-8' : ''), 'Cache-Control': 'no-cache' }); return res.end(typeof FILES[url][0] === 'function' ? FILES[url][0]() : fs.readFileSync(path.join(__dirname, 'public', FILES[url][0]))); }
     if (at === 'GET /api/agents') return json(200, [...agents.values()]);
     if (at === 'GET /api/projects') return json(200, PROJECTS.map(p => p.name));
     if (at === 'GET /api/days') return json(200, [...new Set([...days(), dayOf(Date.now())])].sort());
