@@ -142,6 +142,37 @@
     sprites.set(key, c); return c;
   }
 
+  // ---------------------------------------------------------------- what finished work earns
+  const HATS = {
+    party: ['..o..', '.oyo.', '.opo.', 'opppo', 'oyyyo', 'ooooo'], santa: ['...ooooo.', '..orrrrwo', '.orrrrrro', 'orrrrrro.', 'owwwwwwo.', 'oooooooo.'],
+    crown: ['o..o..o', 'oyoyoyo', 'oyyryyo', 'oyyyyyo', 'ooooooo'], top: ['.ooooo.', '.oddDo.', '.oddDo.', '.orrro.', 'odddddo', 'ooooooo'], bow: ['oo...oo', 'orropro', 'orrRrro', 'oo.o.oo'], none: [],
+  };
+  const HAT_INK = { o: '#0f0d14', y: '#ffd36b', p: '#ff6fb0', r: '#e4433a', R: '#ffc2cf', w: '#ffffff', d: '#3b4262', D: '#575c78' };
+  const SCALP = { sit: [5, 3], blink: [5, 3], walk: [3, 3], trot: [3, 3], nap: [3, 4], breathe: [3, 4], eat: [3, 6], swat: [4, 2] }; // where a hat sits, in each pose
+  const NEON = ['..p.........p..', '.p.p.......p.p.', '.p..ppppppp..p.', 'p.............p', 'p...b.....b...p', 'p...b.....b...p', 'p......y......p', '.p...y.y.y...p.', '..p...y.y...p..', '...ppppppppp...'];
+  const spell = (r, rows, x, y, pal) => rows.forEach((row, j) => [...row].forEach((c, i) => { if (pal[c]) r(pal[c], x + i, y + j); }));
+  /** Each reward: how many finished jobs it takes, and how to draw it standing at x, y. */
+  const LOOT = {
+    tank: { at: 10, name: 'Fish tank', news: 'Two goldfish have moved into the break area.', size: 40, art(r, ob, x, y) {
+      ob('#7a4c33', x - 19, y - 9, 38, 9, '#94654a', '#5c3725'); r(INK, x, y - 8, 1, 7); ob('#2f7fb0', x - 20, y - 27, 40, 19, '#a9dcf5', '#22618a'); r('#5fb0d8', x - 18, y - 25, 36, 2); r('#e0c083', x - 18, y - 12, 36, 2); r('#c9a35c', x - 10, y - 12, 5, 1);
+      for (const [a, h, c] of [[-15, 9, '#3d8558'], [-13, 6, '#57a56c'], [12, 8, '#3d8558'], [14, 11, '#57a56c']]) for (let i = 0; i < h; i++) r(c, x + a + (i >> 1) % 2, y - 13 - i, 2, 1); r('#8d93a3', x + 3, y - 15, 6, 3); r('#b9c0cf', x + 4, y - 16, 3, 1); } },
+    hat: { at: 25, name: 'A hat for the cat', news: 'Pick one on the trophies page.', size: 22, art(r, ob, x, y) { spell(r, CAT.sit, x - 6, y - 14, { o: '#0f0d14', b: '#2c2a36', h: '#474556', y: '#d9e85c', p: '#d98a96' }); spell(r, HATS.party, x - 3, y - 17, HAT_INK); } },
+    neon: { at: 50, name: 'Neon sign', news: 'The wall has a new light. It looks best at night.', size: 24, art(r, ob, x, y) { spell(r, NEON, x - 7, y - 14, { p: '#ff6fb0', b: '#7cc8ff', y: '#ffd36b' }); } },
+    record: { at: 100, name: 'Record player', news: 'Dance breaks last longer and come more often now.', size: 22, art(r, ob, x, y) { ob('#8a4b32', x - 8, y - 10, 16, 10, '#b56d4a', '#5c3020'); r(INK, x - 6, y - 9, 9, 6); r('#2c2a36', x - 5, y - 9, 7, 6); r('#e4572e', x - 3, y - 7, 3, 2); r('#dfe7ee', x + 4, y - 9, 1, 5); r('#dfe7ee', x + 2, y - 5, 3, 1); r('#ffd36b', x + 5, y - 2, 1, 1); } },
+    gold: { at: 200, name: 'Golden arcade machine', news: 'Kylf in Space, now in solid gold. Almost.', size: 48, art(r, ob, x, y) { machine(r, ob, x, y, true); } },
+    statue: { at: 400, name: 'Statue of the cat', news: 'The highest honour in the office.', size: 34, art(r, ob, x, y) { ob('#8d93a3', x - 11, y - 5, 22, 5, '#b9c0cf', '#5f6577'); ob('#a7adbb', x - 9, y - 12, 18, 8, '#ccd2de', '#6d7288'); r('#ffd36b', x - 4, y - 9, 8, 2); spell(r, CAT.sit, x - 6, y - 25, { o: '#6b4410', b: '#e8b23c', h: '#ffe08a', y: '#fff6d0', p: '#c98a24' }); } },
+  };
+  const TROPHIES = {
+    green: ['First green test', 'A test run passed.'], streak: ['Ten in a row', 'Ten test runs passed without a failure in between.'], fixed: ['Good as new', 'A failed build worked again.'],
+    night: ['Night owl', 'A job was finished between midnight and five.'], crowd: ['Full house', 'Five agents were busy at the same time.'],
+  };
+  function machine(r, ob, x, y, gold) { // the arcade machine
+    const a = gold ? '#e0a93a' : '#4b3f8f', b = gold ? '#ffe08a' : '#7a6fc0', c = gold ? '#9a6a18' : '#2f2766';
+    ob(a, x - 11, y - 38, 22, 38, b, c); r(gold ? '#fff6d0' : '#ff6fb0', x - 10, y - 5, 20, 1); r(gold ? '#fff6d0' : '#7cc8ff', x - 10, y - 3, 20, 1);
+    ob('#2c2a36', x - 12, y - 44, 24, 9, '#474556'); ob('#0b0918', x - 9, y - 33, 18, 15); ob(gold ? '#b8801f' : '#332a6e', x - 12, y - 18, 24, 7, gold ? '#ffd36b' : '#5a4fa8');
+    r(INK, x - 7, y - 20, 2, 4); r('#e4572e', x - 8, y - 22, 4, 3); r('#ffd36b', x + 1, y - 16, 2, 2); r('#6fe39a', x + 5, y - 16, 2, 2); r(gold ? '#5c3a08' : '#1d1940', x - 5, y - 10, 10, 5); r('#ffd36b', x - 1, y - 8, 2, 1);
+  }
+
   // Small talk. One says the first line, the other answers.
   const CHATS = [
     ['Coffee?', 'Always.'], ['It works on my machine.', 'Then ship your machine.'], ['Tabs or spaces?', 'Yes.'], ['Found a bug!', 'That is a feature.'], ['Nice sweater.', 'It has pockets!'],
@@ -249,7 +280,7 @@
       this.selected = null;
       const n = new Date();
       this.hour = n.getHours() + n.getMinutes() / 60;
-      this.cat = { x: null, y: 0, path: [], mode: 'nap', t: 12, right: false, love: 0 }; this.chat = null; this.quiet = 5; this.pizza = null; this.meal = ''; this.dance = null; this.groove = 45 + Math.random() * 60; this.hearts = [];
+      this.cat = { x: null, y: 0, path: [], mode: 'nap', t: 12, right: false, love: 0 }; this.chat = null; this.quiet = 5; this.prog = null; this.loot = new Set(); this.news = null; this.mess = {}; this.robot = null; this.swept = false; this.pizza = null; this.meal = ''; this.dance = null; this.groove = 45 + Math.random() * 60; this.hearts = [];
       this.papers = []; this.bits = []; this.alarm = 0; this.passed = 0; this.dice = Math.floor(Math.random() * 1e6); this.air = null; this.flash = 0; this.strike = 6;
       const root = this.attachShadow({ mode: 'open' });
       root.innerHTML = TEMPLATE;
@@ -338,9 +369,11 @@
           for (const id of [...this.people.keys()]) if (!keep.has(id)) this.remove(id);
           m.agents.forEach(a => this.update(a, true));
           if (m.day) this.tally = m.day.jobs;
+          if (m.progress) this.progress = m.progress;
         } else if (m.type === 'update') this.update(m.agent);
         else if (m.type === 'remove') this.remove(m.id);
         else if (m.type === 'day') this.tally = m.jobs;
+        else if (m.type === 'progress') this.progress = m;
         else if (m.type === 'visit') this.visit(m.from, m.to, m.kind);
         else if (m.type === 'moment') this.moment(m.id, m.kind, m.ok);
         this.dispatchEvent(new CustomEvent('office-message', { detail: m }));
@@ -395,10 +428,28 @@
       const d = this.desk(q.seat), x0 = p.x, y0 = p.y - 14; this.papers.push({ x0, y0, x1: d.x - 8, y1: d.y + 14, t: 0, T: Math.max(.7, Math.hypot(d.x - x0, d.y - y0) / 150), plane: true });
     }
 
+    /** What the work so far has earned: { jobs, hat, trophies }. Something new gets a small celebration. */
+    get progress() { return this.prog; }
+    set progress(p) {
+      const old = this.prog, fresh = [...Object.keys(LOOT).filter(k => p.jobs >= LOOT[k].at && !this.loot.has(k)).map(k => [k, LOOT[k].name, LOOT[k].news]), ...Object.keys(p.trophies || {}).filter(k => TROPHIES[k] && old && !(old.trophies || {})[k]).map(k => ['', TROPHIES[k][0], TROPHIES[k][1]])];
+      this.prog = { jobs: p.jobs, hat: HATS[p.hat] ? p.hat : 'party', trophies: { ...p.trophies } };
+      const more = fresh.some(f => f[0]); for (const f of fresh) if (f[0]) this.loot.add(f[0]);
+      if (more && this.W) { this.W = 0; this.layout(); }
+      if (old && fresh.length) this.celebrate(...fresh[0]);
+      this.dispatchEvent(new CustomEvent('progress-change', { detail: fresh.map(f => f[1]) }));
+    }
+    has(key) { return this.loot.has(key); }
+    celebrate(key, name, text) {
+      this.news = { title: `New: ${name}`, text, t: 9 }; this.talk(); this.play('done');
+      const at = key === 'hat' ? this.cat : this.places && this.places[key] || (this.board ? { x: this.board.x + 19, y: 50 } : this.door); if (!this.W || this.asleep || this.calm.matches || at.x === null) return;
+      for (let i = 0; i < 70; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.4, v = 40 + Math.random() * 70; this.bits.push({ x: at.x, y: (at.y || 60) - 14, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c: BULBS[i % 5], t: 1.6 + Math.random() * 1.2, s: Math.random() * 6 }); }
+    }
+
     /** A test run or build ended. ok: it worked. */
     moment(id, kind, ok) {
       const p = this.people.get(id); if (!p || !this.W || this.asleep) return;
       p.mood = { ok, kind, t: 3.2 }; this.talk();
+      p.fails = ok ? 0 : (p.fails || 0) + 1; if (p.fails > 1) { const m = this.litter(id); m.balls = Math.min(4, m.balls + 1); }
       if (this.calm.matches) return;
       if (!ok) { this.alarm = 2; return; }
       p.cheer = 2;
@@ -421,6 +472,7 @@
       face.hidden = !p; face.style.display = p ? '' : 'none';
       const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
       set(b, p ? p.a.name : 'The office is empty');
+      if (this.news && !(p && p.a.status === 'waiting')) { face.style.display = 'none'; set(b, this.news.title); set(i, ''); set(t, this.news.text); return; }
       const mood = p && p.a.status !== 'waiting' && p.mood, look = p && STATUS[mood ? (mood.ok ? 'done' : 'error') : p.a.status];
       set(i, mood ? (mood.ok ? 'Hooray!' : 'Uh-oh') : p ? look.label : ''); if (p) i.style.color = look.color;
       set(t, mood ? `The ${mood.kind === 'build' ? 'build' : 'tests'} ${mood.ok ? (mood.kind === 'build' ? 'worked!' : 'passed!') : 'failed.'}` : p ? p.a.task || { idle: this.resting(p) && p.act !== 'rest' ? ACTS[p.act][1].replace('@', this.catName || 'the cat') : p.a.role || 'Taking a break.', thinking: 'Hmm, let me think.', waiting: 'I need an answer from you.', error: 'Something went wrong.', done: 'All done.' }[p.a.status] || 'On it.' : 'Agents walk in when they start working.');
@@ -509,6 +561,11 @@
       if (this.season === 'christmas') this.xmas(side ? W - 19 : Math.round((86 + W - 126) / 2), side ? 249 : this.deskEnd + 98);
       if (this.season === 'halloween') this.pumpkins(side ? W - 19 : Math.round((86 + W - 126) / 2), side ? 247 : this.deskEnd + 98);
       if (this.catName) this.dish(...(side ? [W - 119, 106] : [58, this.deskEnd + 112])); else this.bowl = null;
+      this.places = {}; // what finished work has earned
+      const own = (key, x, y, base = y, dim = 0) => { if (!this.has(key)) return; const q = LOOT[key], n = q.size + 8; this.places[key] = { x, y }; if (dim) { this.dim(x, y, dim, 3); this.solid(x - dim, y - 8, dim * 2, 9); } this.thing(base, n, n, x - (n >> 1), y - n + 1, () => q.art(r, ob, x, y)); };
+      own('tank', side ? W - 54 : W - 62, side ? 328 : this.deskEnd + 146, undefined, 20); own('statue', side ? W - 112 : W - 22, side ? 328 : this.deskEnd + 166, undefined, 11);
+      own('record', L.bar[0] + 69, L.bar[1] + 8, L.bar[1] + 37.2);
+      if (this.has('neon')) { const x = side ? W - 40 : 22, y = side ? 34 : 38; this.places.neon = { x, y }; on(f); ob('#3a3244', x - 14, y - 19, 29, 20, '#54495f', '#29222f'); spell(r, NEON, x - 7, y - 14, { p: '#8a4a68', b: '#4c6a86', y: '#8a7544' }); }
       this.cabinet(side ? W - 124 : 24, side ? 262 : this.deskEnd + 150);
       this.grid();
       // places to spend a break: x, y, facing, sitting, and where to step on and off the couch
@@ -589,12 +646,7 @@
     }
     cabinet(x, y) { // the arcade machine
       this.game = { x, y }; this.dim(x, y, 13, 3); this.solid(x - 11, y - 9, 22, 10);
-      this.thing(y, 28, 46, x - 14, y - 45, () => {
-        const r = (...a) => this.r(...a), ob = (...a) => this.ob(...a);
-        ob('#4b3f8f', x - 11, y - 38, 22, 38, '#7a6fc0', '#2f2766'); r('#ff6fb0', x - 10, y - 5, 20, 1); r('#7cc8ff', x - 10, y - 3, 20, 1);
-        ob('#2c2a36', x - 12, y - 44, 24, 9, '#474556'); ob('#0b0918', x - 9, y - 33, 18, 15); ob('#332a6e', x - 12, y - 18, 24, 7, '#5a4fa8');
-        r(INK, x - 7, y - 20, 2, 4); r('#e4572e', x - 8, y - 22, 4, 3); r('#ffd36b', x + 1, y - 16, 2, 2); r('#6fe39a', x + 5, y - 16, 2, 2); r('#1d1940', x - 5, y - 10, 10, 5); r('#ffd36b', x - 1, y - 8, 2, 1);
-      });
+      this.thing(y, 28, 46, x - 14, y - 45, () => machine((...a) => this.r(...a), (...a) => this.ob(...a), x, y, this.has('gold')));
     }
     sofa(x, y) {
       this.dim(x + 42, y + 36, 43, 5); this.solid(x, y + 4, 84, 32);
@@ -820,6 +872,8 @@
         if (this.resting(p) && p.spot[5] === 'play') p.playing = (p.playing || 0) + dt;
         if (p.a.status === 'idle' && !p.errand && !p.path.length && p.x !== null && !this.calm.matches && !this.chatting(p) && (p.roam -= dt) <= 0) this.go(p);
       }
+      if (this.news && (this.news.t -= dt) <= 0) { this.news = null; this.talk(); }
+      this.litters(dt); this.sweep(dt);
       this.breaks(dt); this.prowl(dt);
       this.alarm = Math.max(0, this.alarm - dt);
       this.papers = this.papers.filter(q => (q.t += dt) < q.T);
@@ -833,6 +887,51 @@
         if (d <= left) { o.x = t.x; o.y = t.y; o.path.shift(); left -= d; if (t.take) o.hold = true; }
         else { o.x += dx / d * left; o.y += dy / d * left; o.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'back' : 'front'; if (Math.abs(dx) > .5) o.right = dx > 0; left = 0; }
       }
+    }
+
+    // ------------------------------------------------------------ desks that fill up, and the night robot
+    litter(id) { return this.mess[id] = this.mess[id] || { n: 0, balls: 0, w: 0 }; } // n: cups, notes and paper so far
+    litters(dt) {
+      for (const p of this.people.values()) if (['working', 'thinking'].includes(p.a.status) && !p.path.length) { const m = this.litter(p.a.id); if (m.n < 12 && (m.w += dt) > 75) { m.w = 0; m.n++; } }
+    }
+    messy(p) { const m = this.mess[p.a.id]; return m && m.n + m.balls > 0 ? m : null; }
+    sweep(dt) {
+      if (!this.late()) this.swept = false;
+      const all = [...this.people.values()], q = this.robot;
+      if (this.calm.matches) { if (this.late() && !this.swept) { this.swept = true; for (const p of all) { const m = this.messy(p); if (m) m.n = m.balls = 0; } } this.robot = null; return; }
+      if (!q) {
+        if (!this.late() || this.swept || !all.some(p => this.messy(p))) return;
+        this.swept = true; const c = this.cat; this.robot = { x: this.door.x, y: WALL + 8, path: [], wait: 1, todo: all.filter(p => this.messy(p)).sort((a, b) => a.seat - b.seat).map(p => p.a.id), rider: Boolean(this.catName) && Math.random() < .5, right: false };
+        if (this.robot.rider) { this.robot.wait = 9; if (!c.den) c.path = []; }
+        return;
+      }
+      if (q.rider && !q.on) { if ((q.wait -= dt) <= 0) q.rider = false; return; } // wait for the cat to hop on
+      if (!q.on && (q.wait -= dt) > 0) return;
+      if (q.path.length) { this.walk(q, 38 * Math.min(dt, .2)); return; }
+      const p = q.at && this.people.get(q.at), m = p && this.messy(p);
+      if (m) { if ((q.beat = (q.beat || 0) - dt) <= 0) { q.beat = .4; if (m.balls) m.balls--; else m.n--; } return; }
+      q.at = q.todo.shift();
+      if (q.at) { const w = this.people.get(q.at); if (!w) return; const d = this.desk(w.seat); q.path = this.route(q.x, q.y, d.x + 40, d.y + 47); return; }
+      if (q.home) { this.robot = null; return; }
+      q.home = true; if (q.on) { const c = this.cat, i = this.cell(q.x, q.y); c.x = i % this.gw * 8 + 4; c.y = Math.floor(i / this.gw) * 8 + 4; c.mode = 'sit'; c.t = 5; q.on = q.rider = false; }
+      q.path = this.route(q.x, q.y, this.door.x, WALL + 8);
+    }
+    drawMess(p, d, floor) {
+      const m = this.messy(p); if (!m) return; const { x, y } = d, h = hash(p.a.id), r = (...a) => this.r(...a), ob = (...a) => this.ob(...a), n = [0, 0, 0]; // notes, cups, paper
+      for (let i = 0; i < m.n; i++) n[[0, 1, 2, 0, 2, 1, 0, 2, 2, 1, 0, 2][i]]++;
+      if (floor) {
+        for (let i = 0; i < n[2]; i++) { const s = (h >> i) % 3 - 1; ob(i % 2 ? '#fff' : '#efe6d2', x - 45 + s, y + 33 - i * 3, 12, 4); } if (n[2]) r('#a79c88', x - 42 + ((h >> (n[2] - 1)) % 3 - 1), y + 34 - (n[2] - 1) * 3, 5, 1);
+        [[36, 41], [28, 47], [-31, 45], [43, 36]].slice(0, m.balls).forEach(([a, b]) => { r(INK, x + a - 2, y + b - 4, 5, 5); r('#fff8ea', x + a - 1, y + b - 4, 3, 5); r('#fff8ea', x + a - 2, y + b - 3, 5, 3); r('#b9ac93', x + a, y + b - 2, 2, 1); r('#b9ac93', x + a - 1, y + b, 2, 1); });
+        return;
+      }
+      const inks = ['#ffe27a', '#ff9fd0', '#8fdcf5', '#a8e6a0']; [[13, -14], [-24, 23], [17, 24], [-18, -7]].slice(0, n[0]).forEach(([a, b], i) => { const c = inks[(h + i) % 4]; r('rgba(30,12,16,.35)', x + a, y + b + 1, 6, 6); r(c, x + a, y + b, 6, 6); r('rgba(60,40,20,.45)', x + a + 1, y + b + 2, 4, 1); r('rgba(60,40,20,.45)', x + a + 1, y + b + 4, 2, 1); });
+      [[-20, 3], [15, 3], [25, 11]].slice(0, n[1]).forEach(([a, b], i) => { r(INK, x + a - 1, y + b - 1, 7, 9); r('#fff8ea', x + a, y + b, 5, 7); r(['#7a4c33', '#b4483f', '#3f6f9e'][(h + i) % 3], x + a, y + b + 2, 5, 3); r('#d8cdb8', x + a + 4, y + b, 1, 7); });
+    }
+    drawRobot(t) {
+      const q = this.robot, x = Math.round(q.x), y = Math.round(q.y), r = (...a) => this.r(...a), blink = Math.floor(t * 3) % 2; r('rgba(30,12,16,.3)', x - 9, y - 1, 18, 3);
+      this.ob('#cfd6e2', x - 9, y - 7, 18, 7, '#f4f7fb', '#8d93a3'); r('#7cc8ff', x - 7, y - 4, 14, 1); this.ob('#e7ecf4', x - 6, y - 10, 12, 4, '#fff'); r(INK, x - 4, y - 2, 3, 2); r(INK, x + 2, y - 2, 3, 2);
+      if (!q.on) { r(INK, x, y - 14, 1, 4); r(blink ? '#6fe39a' : '#2f8a57', x - 1, y - 15, 3, 2); }
+      if (!q.path.length && q.at) for (let i = 0; i < 3; i++) r('#d8cdb8', x - 14 + (Math.floor(t * 12) + i * 4) % 6, y - 3 + i % 3, 1, 1);
     }
 
     // ------------------------------------------------------------ break time
@@ -865,10 +964,10 @@
       const d = this.dance;
       if (d) {
         const on = free.filter(p => p.act === 'dance'); if (on.length) d.t -= dt; else d.wait -= dt;
-        if (d.t <= 0 || d.wait <= 0) { this.dance = null; this.groove = 150 + Math.random() * 150; for (const p of this.people.values()) if (p.act === 'dance' && p.spot && p.a.status === 'idle' && !p.errand) this.go(p); }
+        if (d.t <= 0 || d.wait <= 0) { this.dance = null; this.groove = (150 + Math.random() * 150) * (this.has('record') ? .6 : 1); for (const p of this.people.values()) if (p.act === 'dance' && p.spot && p.a.status === 'idle' && !p.errand) this.go(p); }
       } else if (!calm && !z && !this.late() && (this.groove -= dt) <= 0) {
         const floor = this.spots.filter(s => s[5] === 'dance'), who = easy.sort(() => Math.random() - .5).slice(0, Math.min(4, floor.length)); this.groove = 12;
-        if (who.length > 1) { this.dance = { t: 13, wait: 25 }; who.forEach((p, i) => { p.want = floor[i]; p.wish = 'dance'; this.go(p); }); }
+        if (who.length > 1) { this.dance = { t: this.has('record') ? 20 : 13, wait: 25 }; who.forEach((p, i) => { p.want = floor[i]; p.wish = 'dance'; this.go(p); }); }
       }
       for (const p of free) if (p.act === 'feed' && this.bowl && p.at > 3 && p.at < 4 && !this.bowl.food) { this.bowl.food = 1; this.fed = performance.now(); }
     }
@@ -909,10 +1008,12 @@
     prowl(dt) {
       const c = this.cat; this.hearts = this.hearts.filter(h => (h.t -= dt) > 0); if (c.love > 0) c.love -= dt;
       if (!this.catName || !this.W || c.x === null || this.calm.matches) return;
+      const bot = this.robot; if (bot && bot.on) { if (this.alarm > 1.9) { bot.on = bot.rider = false; const i = this.cell(c.x, c.y); c.x = i % this.gw * 8 + 4; c.y = Math.floor(i / this.gw) * 8 + 4; } else { c.x = bot.x; c.y = bot.y; c.mode = 'sit'; c.t = 6; return; } }
       if (this.alarm > 1.9 && !c.path.length) { c.t = 0; c.fast = true; c.fright = true; } // that noise!
       if (c.path.length) { this.walk(c, (c.fast ? 95 : 30) * Math.min(dt, .2)); if (!c.path.length) { c.fast = false; c.mode = c.next; c.den = c.next === 'nap' && c.toDen; c.t = c.next === 'nap' ? 30 + Math.random() * 35 : 9 + Math.random() * 13; } return; }
       const send = (x, y, mode, fast, den) => { const from = c.den ? [{ x: c.x, y: this.den[2] }] : []; c.path = [...from, ...this.route(c.x, from.length ? this.den[2] : c.y, x, den ? this.den[2] : y)]; if (den) c.path.push({ x, y }); c.next = mode; c.toDen = Boolean(den); c.den = false; c.fast = Boolean(fast); };
       if (!c.fright && c.love <= 0) { // toys first, then dinner
+        if (bot && bot.rider) { if (Math.hypot(c.x - bot.x, c.y - bot.y) < 4) { bot.on = true; return; } return send(bot.x, bot.y, 'sit', true); }
         const q = this.teaser, b = this.bowl;
         if (q && q.keen) { const s = [-1, 1].find(s => this.free(q.x + s * 19, q.y + 2)); if (s) { if (Math.hypot(c.x - q.x - s * 19, c.y - q.y - 2) > 3) send(q.x + s * 19, q.y + 2, 'swat', true); else c.mode = 'swat'; return; } }
         if (b && b.food > 0) { if (Math.hypot(c.x - b.x + 16, c.y - b.y) > 3) send(b.x - 16, b.y, 'eat', true); else { c.mode = 'eat'; if ((b.food -= dt / 10) <= 0) { b.food = 0; c.mode = 'sit'; c.t = 7; this.hearts.push({ x: c.x, y: c.y - 12, t: 1.6, s: 1 }); } } return; }
@@ -934,8 +1035,10 @@
       const c = this.cat, x = Math.round(c.x), moving = c.path.length > 0, f = Math.floor(t * (c.fast ? 12 : 6)) % 2, act = !moving && ['swat', 'eat'].includes(c.mode) && c.love <= 0 ? c.mode : '', leap = act === 'swat' ? Math.max(0, Math.sin(t * 4.4)) : 0, y = Math.round(c.y), q = act === 'swat' && this.teaser;
       const pose = act === 'eat' ? 'eat' : act ? (leap > .15 ? 'swat' : 'sit') : moving ? (f ? 'trot' : 'walk') : c.mode === 'nap' ? (c.love > 0 ? 'nap' : Math.floor(t * .8) % 2 ? 'nap' : 'breathe') : c.love > 0 || t % 3.7 < .16 ? 'blink' : 'sit';
       const s = catSprite(pose, moving ? c.right : pose === 'swat' && q ? q.x > c.x : pose === 'eat');
-      if (!c.den) { this.g.fillStyle = 'rgba(30,12,16,.3)'; this.g.fillRect(x - (moving ? 7 : 6), y - 1, moving ? 14 : 13, 2); }
-      this.g.drawImage(s, x - (s.width >> 1), y - s.height + 1 - Math.round(leap * 7));
+      const ride = this.robot && this.robot.on ? 9 : 0;
+      if (!c.den && !ride) { this.g.fillStyle = 'rgba(30,12,16,.3)'; this.g.fillRect(x - (moving ? 7 : 6), y - 1, moving ? 14 : 13, 2); }
+      const left = x - (s.width >> 1), top = y - s.height + 1 - Math.round(leap * 7) - ride; this.g.drawImage(s, left, top);
+      const hat = this.has('hat') && HATS[this.prog.hat]; if (hat && hat.length) { const [a, b] = SCALP[pose], flipped = moving ? c.right : pose === 'swat' && q ? q.x > c.x : pose === 'eat', was = this.pen; this.pen = this.g; spell((...z) => this.r(...z), hat, left + (flipped ? s.width - 1 - a : a) - (hat[0].length >> 1), top + b - hat.length, HAT_INK); this.pen = was; }
     }
     playful(t) { // the ball, watering cans, hearts and sleepy z's, drawn after the light
       const two = this.match, r = (...a) => this.r(...a);
@@ -1014,6 +1117,10 @@
       // everything that stands on the floor, back to front
       const shaking = [...this.people.values()].some(p => this.shaking(p)), list = this.things.filter(q => !(q.gift && shaking)).map(q => ({ y: q.base, f: () => g.drawImage(q.c, q.x, q.y) }));
       for (let i = 0; i < this.cols * this.rows; i++) { const d = this.desk(i); list.push({ y: d.y + 47, f: () => this.chair(d.x, d.y + 47, seated.has(i) && !this.up(seated.get(i))) }); }
+      for (const p of this.people.values()) if (this.messy(p)) { const d = this.desk(p.seat); list.push({ y: d.y + 35.6, f: () => this.drawMess(p, d) }, { y: d.y + 34, f: () => this.drawMess(p, d, true) }); }
+      if (this.robot) list.push({ y: this.robot.y - .1, f: () => this.drawRobot(t) });
+      if (this.places.tank) { const { x, y } = this.places.tank; list.push({ y: y + .1, f: () => { for (const [i, c, h] of [[0, '#ff8a3c', 19], [1, '#ffd36b', 16]]) { const u = Math.sin(t * (.5 + i * .17) + i * 2), a = Math.round(x + u * 12), b = y - h + Math.round(Math.sin(t * 1.3 + i) * 1), s = Math.cos(t * (.5 + i * .17) + i * 2) > 0 ? 1 : -1; this.r(c, a - 2, b - 1, 4, 3); this.r(c, a - s * 3 - (s < 0 ? 0 : 1), b - 1 + Math.floor(t * 4) % 2, 2, 2); this.r(INK, a + (s > 0 ? 1 : -2), b - 1); } for (let i = 0; i < 2; i++) { const f = t ? (t * .5 + i * .5) % 1 : .4; this.r('#d8f2ff', x + 7 + i, y - 16 - Math.floor(f * 7)); } } }); }
+      if (this.places.record) { const { x, y } = this.places.record; list.push({ y: this.places.record.y + 29.5, f: () => { const k = this.dance && t ? Math.floor(t * 8) % 4 : 0; this.r('#5a5870', x - 5 + [0, 6, 6, 0][k], y - 9 + [0, 0, 5, 5][k], 1, 1); } }); }
       if (this.bowl && this.bowl.food > 0) list.push({ y: this.bowl.y + .1, f: () => { const b = this.bowl, w = Math.ceil(b.food * 5); this.r('#b9743f', b.x - w, b.y - 6, w * 2, 2); this.r('#d99a5b', b.x - w + 1, b.y - 7, Math.max(1, w * 2 - 3), 1); } });
       if (this.pizza) list.push({ y: this.snack.y + 21.5, f: () => this.box6(this.snack.x, this.snack.y + 1) });
       const jobs = new Map([...this.people.values()].map(p => [p.seat, jobOf(p.a)]));
@@ -1025,9 +1132,10 @@
       // screens and lampshades glow, so they are drawn after the light
       this.pen = g;
       for (let i = 0; i < this.cols * this.rows; i++) { const d = this.desk(i), p = seated.get(i); this.screen(d.x - 13, d.y - 13, p && p.mood && p.a.status !== 'waiting' ? { ...p, a: { ...p.a, status: p.mood.ok ? 'done' : 'error' } } : p, t); if (jobs.get(i) === 'dev') this.second(d.x - 29, d.y - 10, p && p.a.status !== 'idle' ? p : null, t); if (p && p.a.status !== 'idle' && sky.dark > .15) { this.ob('#f0c862', d.x + 18, d.y - 10, 11, 7, '#ffeeb4'); } }
+      if (this.places.neon) { const { x, y } = this.places.neon, off = t && t % 11 > 10.7 && Math.floor(t * 20) % 2; if (!off) spell((...a) => this.r(...a), NEON, x - 7, y - 14, { p: '#ff8ac4', b: '#9fdcff', y: '#ffe08a' }); }
       this.festive(t);
       this.playful(t);
-      if (this.catName && sky.dark > .3 && this.cat.mode === 'sit' && !this.cat.path.length && this.cat.love <= 0 && t % 3.7 >= .16) { const c = this.cat, x = Math.round(c.x) - 7, y = Math.round(c.y) - 13; this.r('#d9e85c', x + 3, y + 4, 1, 2); this.r('#d9e85c', x + 8, y + 4, 1, 2); }
+      if (this.catName && sky.dark > .3 && this.cat.mode === 'sit' && !(this.robot && this.robot.on) && !this.cat.path.length && this.cat.love <= 0 && t % 3.7 >= .16) { const c = this.cat, x = Math.round(c.x) - 7, y = Math.round(c.y) - 13; this.r('#d9e85c', x + 3, y + 4, 1, 2); this.r('#d9e85c', x + 8, y + 4, 1, 2); }
       this.loose(t);
       for (const p of this.people.values()) if (p.x !== null) this.icon(p, t);
       const o = this.out; o.imageSmoothingEnabled = false; o.drawImage(this.scene, 0, 0, this.W * this.k, this.H * this.k);
@@ -1184,6 +1292,9 @@
       const glow = (x, y, rx, ry, c, a) => { if (a < .02) return; const s = this.glow(c); l.globalAlpha = Math.min(1, a); l.drawImage(s, x - rx, y - ry, rx * 2, ry * 2); l.globalAlpha = 1; };
       for (const [x, y, rx, ry, a] of this.lamps) glow(x, y, rx, ry, '255,176,96', a * d);
       if (this.game) glow(this.game.x, this.game.y - 18, 34, 34, '190,130,255', .7 * d);
+      if (this.places.neon) glow(this.places.neon.x, this.places.neon.y - 6, 46, 40, '255,110,180', .75 * d + .08);
+      if (this.places.tank) glow(this.places.tank.x, this.places.tank.y - 16, 40, 30, '90,190,255', .8 * d);
+      if (this.robot) glow(this.robot.x, this.robot.y - 6, 26, 20, '150,210,255', .7 * d);
       for (const [i, p] of seated) {
         if (p.a.status === 'idle') continue;
         const q = this.desk(i), c = { waiting: '255,205,70', error: '255,90,70', done: '110,230,150' }[p.a.status] || '130,190,255';
@@ -1330,6 +1441,16 @@
   }
   AgentOffice.STATUS = STATUS;
   AgentOffice.chime = chime;
+  AgentOffice.LOOT = LOOT; AgentOffice.TROPHIES = TROPHIES; AgentOffice.HATS = Object.keys(HATS);
+  const painter = g => { const r = (c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); }; return [r, (c, x, y, w, h, hi, lo) => { r(INK, x, y, w, h); r(c, x + 1, y + 1, w - 2, h - 2); if (hi) { r(hi, x + 1, y + 1, w - 2, 1); r(hi, x + 1, y + 1, 1, h - 2); } if (lo) { r(lo, x + 1, y + h - 2, w - 2, 1); r(lo, x + w - 2, y + 1, 1, h - 2); } }]; };
+  /** A small picture of a reward, a trophy or the cat in a hat. dark = not earned yet. */
+  AgentOffice.picture = (el, kind, key, dark) => {
+    const n = kind === 'loot' ? LOOT[key].size + 4 : 22, g = el.getContext('2d'); el.width = el.height = n; const [r, ob] = painter(g), x = n >> 1;
+    if (kind === 'loot') LOOT[key].art(r, ob, x, n - 2);
+    else if (kind === 'hat') { spell(r, CAT.sit, x - 6, 7, { o: '#0f0d14', b: '#2c2a36', h: '#474556', y: '#d9e85c', p: '#d98a96' }); const h = HATS[key]; if (h.length) spell(r, h, x - 1 - (h[0].length >> 1), 10 - h.length, HAT_INK); }
+    else { ob('#ffd36b', x - 5, 3, 11, 8, '#fff0b8', '#c98a24'); r('#e0a93a', x - 8, 4, 3, 1); r('#e0a93a', x - 8, 5, 1, 3); r('#e0a93a', x - 7, 8, 2, 1); r('#e0a93a', x + 6, 4, 3, 1); r('#e0a93a', x + 8, 5, 1, 3); r('#e0a93a', x + 6, 8, 2, 1); ob('#e0a93a', x - 3, 10, 7, 4); r(INK, x - 1, 14, 3, 2); r('#e0a93a', x, 13, 1, 3); ob('#7a4c33', x - 5, 16, 11, 4, '#94654a'); r('#fff', x - 3, 5, 1, 4); }
+    if (dark) { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#3a4c70'; g.fillRect(0, 0, n, n); }
+  };
   AgentOffice.portrait = (id, el) => { const g = el.getContext('2d'); el.width = 24; el.height = 24; g.drawImage(sprite(lookOf(id), 'front', 0, true), 0, 1); };
   if (!customElements.get('agent-office')) customElements.define('agent-office', AgentOffice);
   globalThis.AgentOffice = AgentOffice;

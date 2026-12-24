@@ -38,6 +38,7 @@ function put(id, change) {
   agents.set(id, a);
   send({ type: 'update', agent: a });
   remember();
+  if ([...agents.values()].filter(q => q.status === 'working' || q.status === 'thinking').length >= 5) award('crowd', a.updated);
   return a;
 }
 function drop(id) { forget(id); agents.delete(id); runs.delete(id); send({ type: 'remove', id }); remember(); }
@@ -68,8 +69,33 @@ function clean() { const old = dayOf(Date.now() - KEEP * 864e5); for (const d of
 function log(at, line) {
   countToday();
   try { fs.mkdirSync(path.join(MEMORY, 'days'), { recursive: true }); fs.appendFileSync(path.join(MEMORY, 'days', `${dayOf(at)}.jsonl`), JSON.stringify(line) + '\n'); } catch { return; }
+  if (progress) { grow(line, at); keepProgress(); }
   if (line.t === 'job' && line.ok && dayOf(at) === today.date) { today.jobs++; send({ type: 'day', ...today }); }
 }
+// ---- trophies: what all the work so far has earned. Kept for good, unlike the day log.
+const PROGRESS = () => path.join(MEMORY, 'progress.json'), HATS = ['party', 'santa', 'crown', 'top', 'bow', 'none'];
+let progress = null;         // { jobs, hat, streak, broken, trophies: { key: when } }
+function award(key, at) { if (progress && !progress.trophies[key]) { progress.trophies[key] = at; keepProgress(); } }
+function grow(l, at) {
+  const p = progress, win = key => { p.trophies[key] = p.trophies[key] || at; };
+  if (l.t === 'job' && l.ok) { p.jobs++; if (new Date(l.end).getHours() < 5) win('night'); }
+  if (l.t === 'check' && l.kind === 'tests') { p.streak = l.ok ? p.streak + 1 : 0; if (l.ok) win('green'); if (p.streak >= 10) win('streak'); }
+  if (l.t === 'check' && l.kind === 'build') { if (l.ok && p.broken) win('fixed'); p.broken = !l.ok; }
+}
+const shown = () => ({ jobs: progress.jobs, hat: progress.hat, streak: progress.streak, trophies: progress.trophies });
+function keepProgress() {
+  try { fs.mkdirSync(MEMORY, { recursive: true }); fs.writeFileSync(PROGRESS() + '.new', JSON.stringify(progress)); fs.renameSync(PROGRESS() + '.new', PROGRESS()); } catch {}
+  send({ type: 'progress', ...shown() });
+}
+function loadProgress() {
+  let old = null; try { old = JSON.parse(fs.readFileSync(PROGRESS(), 'utf8')); } catch {}
+  progress = { jobs: 0, hat: 'party', streak: 0, broken: false, trophies: {} };
+  if (old && Number.isFinite(old.jobs)) return Object.assign(progress, old, { trophies: { ...old.trophies } });
+  for (const d of days()) for (const l of lines(d)) grow(l, l.end || l.at || Date.now()); // the first time: count the work already done
+  keepProgress();
+}
+function wear(b) { if (!HATS.includes(b?.hat)) throw [400, `hat must be one of: ${HATS.join(', ')}`]; progress.hat = b.hat; keepProgress(); return shown(); }
+
 /** Follows one job from its first step to its last. Only time spent working or thinking counts. */
 function track(key, id, status, at) {
   const on = status === 'working' || status === 'thinking'; let j = jobs.get(key);
@@ -103,6 +129,7 @@ function save() {
 }
 function remember() { if (ready && !saving) { saving = setTimeout(save, 400); saving.unref(); } }
 function recall() {
+  loadProgress();
   let old = {}; try { old = JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch {}
   for (const s of old.sessions || []) { const p = PROJECTS.find(q => q.main === s.main); if (p) { p.session = s.session; if (s.seen) { p.seen = true; put(p.main, { role: `Main agent for ${p.name}` }); } } }
   for (const b of old.busy || []) {
@@ -269,10 +296,12 @@ const server = http.createServer(async (req, res) => {
     if (day && req.method === 'GET') return json(200, summary(day[1]));
     if (at === 'GET /api/stream') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-      res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()], day: countToday() })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()], day: countToday(), progress: progress && shown() })}\n\n`);
       watchers.add(res); req.on('close', () => watchers.delete(res)); return;
     }
     if (at === 'POST /api/events') return json(200, event(await body(req)));
+    if (at === 'GET /api/progress') return json(200, shown());
+    if (at === 'POST /api/progress') return json(200, wear(await body(req)));
     if (at === 'POST /api/agents') return json(201, hire(await body(req)));
     const one = /^\/api\/agents\/([a-z0-9-]+)$/.exec(url);
     if (one && req.method === 'DELETE') return agents.has(one[1]) ? json(200, letGo(one[1])) : json(404, { error: 'No such agent' });

@@ -209,3 +209,19 @@ test('the main agent waits for its helpers, and the day log adds up', { timeout:
   assert.equal((await fetch(base + '/api/days/..%2f..%2fstate')).status, 404);
   assert.equal(await main(), 'holding|Getting the result'); await new Promise(r => setTimeout(r, 11500)); assert.equal(await main(), 'idle|'); // then it takes a break
 });
+
+test('finished work earns things, counts older work once, and remembers the hat', { timeout: 60000 }, async t => {
+  const mem = fs.mkdtempSync(path.join(os.tmpdir(), 'progress-')), port = 4397, at = `http://127.0.0.1:${port}`, now = Date.now(), pad = n => String(n).padStart(2, '0'), d = new Date(now);
+  fs.mkdirSync(path.join(mem, 'days'));
+  const noon = new Date(now); noon.setHours(12, 0, 0, 0); const job = (ok, end = noon.getTime()) => ({ t: 'job', id: 'a', name: 'A', start: end - 1000, end, busy: 1000, ok }), check = (kind, ok) => ({ t: 'check', id: 'a', kind, ok, at: now });
+  fs.writeFileSync(path.join(mem, 'days', `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.jsonl`), [...Array(9).fill(job(true)), job(false), check('build', false), check('build', true), ...Array(9).fill(check('tests', true))].map(l => JSON.stringify(l)).join('\n') + '\n');
+  let c; const start = async () => { c = spawn(process.execPath, [path.join(root, 'server.js')], { env: { ...process.env, PORT: port, AGENT_OFFICE_MEMORY: mem } }); for (let i = 0; i < 80; i++) { try { return await (await fetch(at + '/api/progress')).json(); } catch { await new Promise(r => setTimeout(r, 100)); } } throw new Error('no answer'); };
+  const stop = () => new Promise(r => { c.on('exit', r); c.kill(); }), post = (p, b) => fetch(at + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  t.after(async () => { await stop(); fs.rmSync(mem, { recursive: true, force: true }); });
+  let p = await start(); assert.deepEqual([p.jobs, p.streak, p.hat, Object.keys(p.trophies).sort()], [9, 9, 'party', ['fixed', 'green']]);
+  await post('/api/events', { agent: 'b', status: 'working' }); await post('/api/events', { agent: 'b', status: 'done', moment: { kind: 'tests', ok: true } });
+  for (const n of [1, 2, 3, 4, 5]) await post('/api/events', { agent: 'busy' + n, status: 'working' });
+  assert.equal((await post('/api/progress', { hat: '<b>' })).status, 400); assert.equal((await (await post('/api/progress', { hat: 'crown' })).json()).hat, 'crown');
+  await stop(); p = await start();
+  assert.deepEqual([p.jobs, p.streak, p.hat], [10, 10, 'crown']); assert.ok(p.trophies.streak && p.trophies.crowd);
+});

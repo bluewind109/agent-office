@@ -100,6 +100,14 @@ On a break, agents get coffee, chat, take a book from the shelf, listen to music
 
 Each job has a favourite, and everyone stops as soon as there is work. Click an agent to read what they are doing. The chats are just for fun and have nothing to do with your project.
 
+## Trophies
+
+Finished jobs earn things for the office: a fish tank at 10, a hat for Kylf at 25, a neon sign at 50, a record player at 100, a golden arcade machine at 200 and a statue at 400. Click **Trophies** to see what is next and to pick the hat. There are also trophies for special moments, like ten test runs in a row without a failure. Work from before counts too, as far as the day log goes back.
+
+Desks fill up with cups, notes and paper while an agent works. At night a small robot cleans up, and sometimes Kylf rides along.
+
+What you have earned is kept in `memory/progress.json`. Delete that file to start again from the day log.
+
 ## Arcade
 
 Click the arcade machine in the lounge, or **Arcade**, to play **Kylf in Space**. Fly with the arrow keys or WASD, throw yarn with Space, and pause with P. The game pauses by itself when an agent needs you. Agents play on their breaks too. Their scores are made up, but yours are real. High scores stay in your browser.

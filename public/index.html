@@ -65,7 +65,7 @@ h2{font-size:22px;margin:0 0 10px;font-weight:700}
 <main>
   <agent-office id="office" day="24"></agent-office>
   <aside>
-    <div id="tools"><button id="open-day">Daily summary</button><button id="mini" aria-pressed="false" hidden>Mini window</button><button id="open-game">Arcade</button></div>
+    <div id="tools"><button id="open-day">Daily summary</button><button id="mini" aria-pressed="false" hidden>Mini window</button><button id="open-loot">Trophies</button><button id="open-game">Arcade</button></div>
     <h2>Who is here</h2>
     <ul id="list"></ul>
     <section id="card" hidden>
@@ -134,6 +134,26 @@ small{font-weight:400;color:var(--soft);font-size:14px}
     <p id="hour-say" role="status"></p>
   </div>
   <p id="day-note" style="margin:0;color:var(--soft);font-size:14px"></p>
+</dialog>
+<style>
+#loot{width:min(720px,calc(100vw - 24px))}
+#loot header{padding:0;margin-bottom:12px}#loot h2{margin:0;flex:1}#loot h3{font-size:18px;margin:24px 0 10px}
+#l-sum{font-size:18px;margin:0 0 8px}#l-bar{height:16px;border:2px solid var(--line);border-radius:6px;background:var(--night);overflow:hidden}#l-bar i{display:block;height:100%;background:var(--accent)}
+.prizes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px 20px}
+.prizes li{display:grid;grid-template-columns:60px minmax(0,1fr);gap:0 12px;align-items:center}.prizes canvas{width:60px;height:60px;image-rendering:pixelated;grid-row:span 2;object-fit:contain}
+.prizes b{align-self:end;line-height:1.25}.prizes span{align-self:start;color:var(--soft);font-size:15px;line-height:1.3}.prizes .off b{color:var(--soft);font-weight:400}
+#hats{display:flex;flex-wrap:wrap;gap:8px}#hats button{display:grid;justify-items:center;gap:2px;padding:6px 10px;min-width:74px;font-size:15px}#hats canvas{width:44px;height:44px;image-rendering:pixelated}#hats [aria-pressed=true]{border-color:var(--accent);background:#2b4168}
+</style>
+<dialog id="loot" aria-labelledby="loot-t">
+  <header><h2 id="loot-t">Trophies</h2><button id="loot-close">Close</button></header>
+  <p id="l-sum"></p>
+  <div id="l-bar" aria-hidden="true"><i></i></div>
+  <h3>For the office</h3>
+  <ul class="prizes" id="l-list"></ul>
+  <div id="hat-part"><h3 id="hat-t"></h3><div id="hats" role="group" aria-labelledby="hat-t"></div></div>
+  <h3>Special moments</h3>
+  <ul class="prizes" id="l-cups"></ul>
+  <p id="l-note" style="margin:20px 0 0;color:var(--soft);font-size:14px"></p>
 </dialog>
 <style>
 #game{width:min(800px,calc(100vw - 24px));padding:16px 18px}
@@ -230,6 +250,40 @@ small{font-weight:400;color:var(--soft);font-size:14px}
   $('mini').hidden = !AgentOffice.canMini;
   $('mini').onclick = async () => { if (office.mini) return office.closeMini(); try { await office.openMini(); } catch { $('mini').textContent = 'Could not open it'; setTimeout(() => { if (!office.mini) $('mini').textContent = 'Mini window'; }, 2500); } };
   office.addEventListener('mini-change', e => { $('mini').textContent = e.detail ? 'Close mini' : 'Mini window'; $('mini').setAttribute('aria-pressed', e.detail); });
+
+  // ---- trophies
+  const LOOT = AgentOffice.LOOT, CUPS = AgentOffice.TROPHIES, earned = () => { const p = office.progress; return p ? [...Object.keys(LOOT).filter(k => p.jobs >= LOOT[k].at), ...Object.keys(CUPS).filter(k => p.trophies[k])] : []; };
+  let known = null; try { known = JSON.parse(store.get('seen-loot')); } catch {}
+  const pic = (kind, k, dark) => { const c = document.createElement('canvas'); c.setAttribute('aria-hidden', 'true'); AgentOffice.picture(c, kind, k, dark); return c; };
+  function lootChange() {
+    const now = earned(), n = now.filter(k => !(known || []).includes(k)).length;
+    if ($('loot').open) { known = now; store.set('seen-loot', JSON.stringify(now)); drawLoot(); }
+    $('open-loot').textContent = n && !$('loot').open ? `Trophies: ${n} new` : 'Trophies';
+  }
+  function drawLoot() {
+    const p = office.progress || { jobs: 0, trophies: {}, hat: 'party' }, all = Object.entries(LOOT), next = all.find(([, q]) => p.jobs < q.at), from = Math.max(0, ...all.filter(([, q]) => p.jobs >= q.at).map(([, q]) => q.at)), left = next && next[1].at - p.jobs, cat = office.catName || 'the cat';
+    $('l-sum').textContent = `${p.jobs} finished ${p.jobs === 1 ? 'job' : 'jobs'} so far. ` + (next ? `Next: ${next[1].name.toLowerCase()}, in ${left} more.` : 'You have earned everything.');
+    $('l-bar').firstElementChild.style.width = (next ? (p.jobs - from) / (next[1].at - from) * 100 : 100) + '%';
+    const row = (kind, k, name, text, on) => { const li = el('li', '', { className: on ? '' : 'off' }); li.append(pic(kind, k, !on), el('b', name), el('span', text)); return li; };
+    $('l-list').replaceChildren(...all.map(([k, q]) => { const on = p.jobs >= q.at; return row('loot', k, k === 'hat' ? `A hat for ${cat}` : k === 'statue' ? `Statue of ${cat}` : q.name, on ? 'In the office' : `At ${q.at} finished jobs`, on); }));
+    $('l-cups').replaceChildren(...Object.entries(CUPS).map(([k, [name, text]]) => { const at = p.trophies[k]; return row('cup', k, name, at ? `${text} ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}.` : text, Boolean(at)); }));
+    $('hat-part').hidden = !office.has('hat') || !office.catName; $('hat-t').textContent = `What does ${cat} wear?`;
+    const names = { party: 'Party', santa: 'Santa', crown: 'Crown', top: 'Top hat', bow: 'Bow', none: 'Nothing' };
+    if (!$('hats').children.length) $('hats').append(...AgentOffice.HATS.map(k => { const b = el('button', '', { type: 'button', onclick: () => wear(k) }); b.dataset.k = k; b.append(pic('hat', k), el('span', names[k])); return b; }));
+    for (const b of $('hats').children) b.setAttribute('aria-pressed', b.dataset.k === p.hat);
+    $('l-note').textContent = live ? 'A job counts when an agent finishes. This is kept in the memory folder on this computer.' : 'These are pretend numbers for the demo.';
+  }
+  async function wear(hat) {
+    if (!live) { office.progress = { ...office.progress, hat }; return; }
+    try { const r = await fetch('api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hat }) }); if (!r.ok) throw 0; office.progress = await r.json(); } catch { $('l-note').textContent = 'That did not work. Is the office server still running?'; }
+  }
+  $('open-loot').onclick = () => { $('loot').showModal(); lootChange(); };
+  $('loot-close').onclick = () => $('loot').close();
+  office.addEventListener('progress-change', lootChange);
+  // how messy each desk is, kept for today only: at night the robot comes by
+  const dayKey = () => new Date().toDateString();
+  try { const m = JSON.parse(store.get('mess')); if (m && m.day === dayKey()) office.mess = m.mess; } catch {}
+  const keepMess = () => store.set('mess', JSON.stringify({ day: dayKey(), mess: office.mess })); setInterval(keepMess, 15000); addEventListener('pagehide', keepMess);
 
   // ---- the arcade
   let scores = []; try { scores = JSON.parse(store.get('scores')) || []; } catch {}
@@ -350,15 +404,17 @@ small{font-weight:400;color:var(--soft);font-size:14px}
         if (r < .14 && !office.agents.some(a => a.status === 'waiting')) { say('waiting', any(ASKS)); await wait(7, 10); }
         else if (r < .5) { say('thinking', 'Looking at the result'); await wait(2, 5); }
       }
-      if (!say('done', 'All done')) return; if (boss && here(boss)) office.visit(boss, id, 'return'); await wait(16, 34);
+      if (!say('done', 'All done')) return; office.progress = { ...office.progress, jobs: office.progress.jobs + 1 }; if (boss && here(boss)) office.visit(boss, id, 'return'); await wait(16, 34);
     }
   }
   function demo() {
     office.finished = pretend(0).jobs;
+    office.progress = { jobs: 97, hat: 'santa', trophies: { green: Date.now() - 9 * 864e5, fixed: Date.now() - 4 * 864e5, crowd: Date.now() - 2 * 864e5 } };
     const T = F.TEMPLATES;
     join({ id: 'claude-a', name: 'Claude: SpaceGame', role: 'Claude Code session in SpaceGame', hired: false }, { status: 'working', task: 'Editing PlayerController.cs', tool: 'Edit' });
     join({ id: 'claude-b', name: 'Claude: FarmGame', role: 'Claude Code session in FarmGame', hired: false }, { status: 'thinking', task: 'Looking at the result' });
     [[1, 'idle'], [2, 'waiting', 'Should jumping use coyote time?'], [3, 'working', 'Running Unity tests', 'Bash'], [4, 'working', 'Searching the web', 'WebSearch'], [5, 'idle']].forEach(([i, status, task = '', tool = '']) => join({ ...T[i], id: F.slug(T[i].name) }, { status, task, tool }));
+    if (!Object.keys(office.mess).length) office.agents.forEach((q, i) => { office.mess[q.id] = { n: [5, 8, 1, 4, 9, 6, 2][i] || 2, balls: i === 4 ? 2 : 0, w: 0 }; });
     $('note').textContent = 'This is a demo with pretend agents and pretend projects.';
     render();
   }
