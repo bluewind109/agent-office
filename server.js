@@ -35,7 +35,7 @@ function put(id, change) {
   const a = { id, name: title(id), role: '', status: 'idle', task: '', ...agents.get(id) };
   for (const k in change) if (change[k] !== undefined) a[k] = change[k];
   a.updated = Date.now();
-  agents.set(id, a);
+  agents.set(id, a); meet(a);
   send({ type: 'update', agent: a });
   remember();
   if ([...agents.values()].filter(q => q.status === 'working' || q.status === 'thinking').length >= 5) award('crowd', a.updated);
@@ -75,9 +75,16 @@ function log(at, line) {
 // ---- trophies: what all the work so far has earned. Kept for good, unlike the day log.
 const PROGRESS = () => path.join(MEMORY, 'progress.json'), HATS = ['party', 'santa', 'crown', 'top', 'bow', 'none'];
 let progress = null;         // { jobs, hat, streak, broken, trophies: { key: when } }
+/** The day an agent first showed up, for its birthday. Only for agents that stay: hired ones and main agents. */
+function meet(a) {
+  if (!progress || !(a.hired || a.main)) return;
+  if (!progress.met[a.id]) { progress.met[a.id] = a.updated || Date.now(); keepProgress(); }
+  a.born = progress.met[a.id];
+}
 function award(key, at) { if (progress && !progress.trophies[key]) { progress.trophies[key] = at; keepProgress(); } }
 function grow(l, at) {
-  const p = progress, win = key => { p.trophies[key] = p.trophies[key] || at; };
+  const p = progress, first = l.start || l.at || at; if (l.id && !(p.met[l.id] <= first)) p.met[l.id] = first;
+  const win = key => { p.trophies[key] = p.trophies[key] || at; };
   if (l.t === 'job' && l.ok) { p.jobs++; if (new Date(l.end).getHours() < 5) win('night'); }
   if (l.t === 'check' && l.kind === 'tests') { p.streak = l.ok ? p.streak + 1 : 0; if (l.ok) win('green'); if (p.streak >= 10) win('streak'); }
   if (l.t === 'check' && l.kind === 'build') { if (l.ok && p.broken) win('fixed'); p.broken = !l.ok; }
@@ -89,10 +96,15 @@ function keepProgress() {
 }
 function loadProgress() {
   let old = null; try { old = JSON.parse(fs.readFileSync(PROGRESS(), 'utf8')); } catch {}
-  progress = { jobs: 0, hat: 'party', streak: 0, broken: false, trophies: {} };
-  if (old && Number.isFinite(old.jobs)) return Object.assign(progress, old, { trophies: { ...old.trophies } });
-  for (const d of days()) for (const l of lines(d)) grow(l, l.end || l.at || Date.now()); // the first time: count the work already done
-  keepProgress();
+  progress = { jobs: 0, hat: 'party', streak: 0, broken: false, trophies: {}, met: {} };
+  const all = days().flatMap(lines);
+  if (old && Number.isFinite(old.jobs)) {
+    Object.assign(progress, old, { trophies: { ...old.trophies }, met: { ...old.met } });
+    if (!old.met) for (const l of all) { const at = l.start || l.at; if (l.id && at && !(progress.met[l.id] <= at)) progress.met[l.id] = at; }
+    return agents.forEach(meet);
+  }
+  for (const l of all) grow(l, l.end || l.at || Date.now()); // the first time: count the work already done
+  agents.forEach(meet); keepProgress();
 }
 function wear(b) { if (!HATS.includes(b?.hat)) throw [400, `hat must be one of: ${HATS.join(', ')}`]; progress.hat = b.hat; keepProgress(); return shown(); }
 

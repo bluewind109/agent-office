@@ -176,10 +176,19 @@
   // What agents say about their real work. @ is the file. Ready-made lines, so talking costs nothing.
   const LINES = {
     edit5: ['@ again?', 'Me and @, old friends.', 'One more change to @.'], edit10: ['That was change number 10 in @.', '@ knows me by name now.'], read4: ['Reading @ again.', 'What does @ do again?'],
+    candle: ['Who has a candle?', 'Did you pay the bill?', 'Cosy.'], light: ['And we are back.', 'Saved my work. Phew.'], bird: ['Is that a pigeon?', 'Who left the window open?', 'New team member?'],
     fail1: ['Hm. I can fix that.', 'A bug! Kylf!', 'So close.'], fail2: ['Again? Really?', 'It does not like me.'], fail4: ['Not my day.', 'I need a coffee.'],
     green: ['Green at last!', 'Finally, all green!'], built: ['It builds again!'], tests: ['Fingers crossed.', 'Please be green.'], compile: ['Compiling. Coffee?'], search: ['Where did I see that?', 'It is here somewhere.'], web: ['The internet will know.'],
     long: ['This is a big one.', 'Still going.'], day: ['Long day.', 'Two hours already?'], helpers: ['I have a good team.', 'Teamwork!'], finish: ['Finally done!', 'That was a big one.'], error: ['Ouch.'],
   };
+
+  /** Is today this agent's birthday? Every month at first, then every year. Says how old, or ''. */
+  function birthday(born, now = new Date()) {
+    const b = new Date(born || NaN); if (isNaN(b)) return '';
+    const n = (now.getFullYear() - b.getFullYear()) * 12 + now.getMonth() - b.getMonth(), last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    if (n < 1 || now.getDate() !== Math.min(b.getDate(), last) || (n > 12 && n % 12)) return '';
+    return n < 12 ? `${n} month${n > 1 ? 's' : ''}` : `${n / 12} year${n > 12 ? 's' : ''}`;
+  }
 
   // Small talk. One says the first line, the other answers.
   const CHATS = [
@@ -259,6 +268,7 @@
     snack: [8, 'Pizza!'], dance: [60, 'Dancing!'], pong: [26, 'Playing table tennis.'], play: [20, 'Playing Kylf in Space.'], water: [9, 'Watering the plants.'],
   };
   const LOVES = { write: 'read', research: 'read', review: 'read', audio: 'music', ui: 'music', dev: 'play', design: 'play', chess: 'pong', art: 'water', qa: 'tease', main: 'feed', plain: 'stretch' };
+  const PIZZA = () => ({ left: 6, t: 70, call: 1, ate: new Set() });
   const LOOSE = ['rest', 'read', 'music', 'stretch']; // easy to talk into something else
 
   const WEATHER = { clear: { cloud: 0, rain: 0, snow: 0 }, cloudy: { cloud: .8, rain: 0, snow: 0 }, rain: { cloud: .9, rain: .6, snow: 0 }, storm: { cloud: 1, rain: 1, snow: 0 }, snow: { cloud: .75, rain: 0, snow: 1 } };
@@ -288,7 +298,7 @@
       this.selected = null;
       const n = new Date();
       this.hour = n.getHours() + n.getMinutes() / 60;
-      this.cat = { x: null, y: 0, path: [], mode: 'nap', t: 12, right: false, love: 0 }; this.chat = null; this.quiet = 5; this.bugs = []; this.quip = null; this.hush = 0; this.prog = null; this.loot = new Set(); this.news = null; this.mess = {}; this.robot = null; this.swept = false; this.pizza = null; this.meal = ''; this.dance = null; this.groove = 45 + Math.random() * 60; this.hearts = [];
+      this.cat = { x: null, y: 0, path: [], mode: 'nap', t: 12, right: false, love: 0 }; this.chat = null; this.quiet = 5; this.guest = null; this.bird = null; this.cut = null; this.power = 1; this.fate = null; this.partied = new Set(); this.bugs = []; this.quip = null; this.hush = 0; this.prog = null; this.loot = new Set(); this.news = null; this.mess = {}; this.robot = null; this.swept = false; this.pizza = null; this.meal = ''; this.dance = null; this.groove = 45 + Math.random() * 60; this.hearts = [];
       this.papers = []; this.bits = []; this.alarm = 0; this.passed = 0; this.dice = Math.floor(Math.random() * 1e6); this.air = null; this.flash = 0; this.strike = 6;
       const root = this.attachShadow({ mode: 'open' });
       root.innerHTML = TEMPLATE;
@@ -469,8 +479,8 @@
       this.dispatchEvent(new CustomEvent('progress-change', { detail: fresh.map(f => f[1]) }));
     }
     has(key) { return this.loot.has(key); }
-    celebrate(key, name, text) {
-      this.news = { title: `New: ${name}`, text, t: 9 }; this.talk(); this.play('done');
+    celebrate(key, name, text, title = `New: ${name}`) {
+      this.news = { title, text, t: 9 }; this.talk(); this.play('done');
       const at = key === 'hat' ? this.cat : this.places && this.places[key] || (this.board ? { x: this.board.x + 19, y: 50 } : this.door); if (!this.W || this.asleep || this.calm.matches || at.x === null) return;
       for (let i = 0; i < 70; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.4, v = 40 + Math.random() * 70; this.bits.push({ x: at.x, y: (at.y || 60) - 14, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c: BULBS[i % 5], t: 1.6 + Math.random() * 1.2, s: Math.random() * 6 }); }
     }
@@ -907,8 +917,8 @@
         if (p.a.status === 'idle' && !p.errand && !p.path.length && p.x !== null && !this.calm.matches && !this.chatting(p) && (p.roam -= dt) <= 0) this.go(p);
       }
       if (this.news && (this.news.t -= dt) <= 0) { this.news = null; this.talk(); }
-      this.litters(dt); this.sweep(dt); this.crawl(dt);
-      this.hush -= dt; if (this.quip && ((this.quip.t -= dt) <= 0 || !this.people.has(this.quip.p.a.id) || this.quip.p.a.status === 'waiting')) this.quip = null;
+      this.litters(dt); this.sweep(dt); this.crawl(dt); this.happenings(dt);
+      this.hush -= dt; if (this.quip && ((this.quip.t -= dt) <= 0 || (this.quip.p !== this.guest && !this.people.has(this.quip.p.a.id)) || this.quip.p.a.status === 'waiting')) this.quip = null;
       for (const p of this.people.values()) if (['working', 'thinking'].includes(p.a.status)) { p.hours = (p.hours || 0) + dt; if (!p.long && p.busyFrom && performance.now() - p.busyFrom > 600000) { p.long = true; this.quote(p, 'long'); } if (p.hours > 7200 && !p.tired) p.tired = this.quote(p, 'day'); }
       this.breaks(dt); this.prowl(dt);
       this.alarm = Math.max(0, this.alarm - dt);
@@ -922,6 +932,90 @@
         const t = o.path[0], dx = t.x - o.x, dy = t.y - o.y, d = Math.hypot(dx, dy);
         if (d <= left) { o.x = t.x; o.y = t.y; o.path.shift(); left -= d; if (t.take) o.hold = true; }
         else { o.x += dx / d * left; o.y += dy / d * left; o.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'back' : 'front'; if (Math.abs(dx) > .5) o.right = dx > 0; left = 0; }
+      }
+    }
+
+    // ------------------------------------------------------------ surprises: a courier, a pigeon, a power cut, a birthday
+    order() { // a courier brings the pizza
+      this.guest = { a: { id: '', name: '', status: 'idle' }, look: { ...lookOf('courier-3'), shirt: '#d6453a' }, x: this.door.x, y: WALL + 8, dir: 'front', path: this.route(this.door.x, WALL + 8, this.snack.x + 9, this.snack.y + 40), box: true, t: 1.8 };
+    }
+    get asking() { return [...this.people.values()].some(p => p.a.status === 'waiting' || p.a.status === 'error'); }
+    happenings(dt) {
+      const calm = this.calm.matches, g = this.guest, all = [...this.people.values()];
+      if (g) {
+        if (g.path.length) this.walk(g, 46 * Math.min(dt, .2));
+        else if (g.box) { g.dir = 'back'; if ((g.t -= dt) < 1.1) { g.box = false; this.pizza = PIZZA(); if (!this.quip) this.quip = { p: g, text: ['Pizza!', 'Six slices, still hot.', 'Who ordered this?'][Math.floor(Math.random() * 3)], t: 2.4 }; } }
+        else if ((g.t -= dt) <= 0) { if (g.out) this.guest = null; else { g.out = true; g.t = 0; g.path = this.route(g.x, g.y, this.door.x, WALL + 8); } }
+      }
+      // birthdays: a cake all day, and one small party
+      this.dayCheck = (this.dayCheck || 0) - dt;
+      if (this.dayCheck <= 0) { this.dayCheck = 60; for (const p of all) p.cake = birthday(p.a.born); }
+      const star = !calm && !this.asleep && all.find(p => p.cake && !this.partied.has(p.a.id));
+      if (star && (this.cakeIn = (this.cakeIn === undefined ? 25 : this.cakeIn) - dt) <= 0 && !this.news && !this.asking) {
+        this.partied.add(star.a.id); this.cakeIn = 40; const d = this.desk(star.seat); this.places.cake = { x: d.x - 20, y: d.y + 10 };
+        this.celebrate('cake', star.a.name, `With us for ${star.cake} today. There is cake!`, `Happy birthday, ${star.a.name}!`); this.groove = 0;
+      }
+      if (calm || !all.length) { this.bird = null; this.cut = null; this.power = 1; return; }
+      // about one surprise in each office day
+      const f = this.fate = this.fate || { at: this.passed + 1.5 + Math.random() * 3, kind: Math.random() < .5 ? 'bird' : 'cut' };
+      if (this.passed >= f.at && !this.bird && !this.cut && !this.asking) {
+        const dark = this.hour >= 19 || this.hour < 5;
+        if (f.kind === 'bird' ? this.hour > 6.5 && this.hour < 18.5 : dark) { this.surprise(f.kind); this.fate = { at: this.passed + 18 + Math.random() * 8, kind: f.kind === 'bird' ? 'cut' : 'bird' }; }
+      }
+      // the power: it fades, it never flashes, and it comes back at once when somebody needs you
+      if (this.cut) { const c = this.cut; c.t -= dt; if (c.t < 18 && !c.said) { c.said = true; this.anyone('candle'); } if (c.t <= 0 || this.asking) { this.cut = null; this.hush = 0; this.anyone('light'); } }
+      const to = this.cut ? 0 : 1; this.power += Math.sign(to - this.power) * Math.min(Math.abs(to - this.power), dt / 1.2);
+      const b = this.bird; if (b) this.flutter(b, dt);
+    }
+    surprise(kind) { // 'bird', 'cut' or 'pizza'
+      if (kind === 'cut') this.cut = { t: 24 };
+      else if (kind === 'pizza') { if (!this.guest && !this.pizza) this.order(); }
+      else if (this.windows.length) { const w = this.windows[Math.floor(Math.random() * this.windows.length)], x = w.x + 14; this.bird = { x, y: 34, home: [x, 34], mode: 'fly', hops: 3 + Math.floor(Math.random() * 2), age: 0, t: 0, right: true }; this.perch(this.bird); }
+    }
+    anyone(kind) { this.hush = 0; const free = [...this.people.values()].filter(p => p.x !== null && !p.path.length && p.a.status !== 'waiting' && !this.chatting(p)); if (free.length) this.quote(free[Math.floor(Math.random() * free.length)], kind); }
+    fly2(b, x, y, last) { b.from = [b.x, b.y]; b.to = [x, y]; b.f = 0; b.T = Math.max(.7, Math.hypot(x - b.x, y - b.y) / 95); b.mode = 'fly'; b.right = x > b.x; b.last = last; }
+    perch(b) { // somewhere on the floor, away from the cat and from people
+      const c = this.cat; let best = null, far = -1;
+      for (let i = 0; i < 14; i++) { const n = Math.floor(Math.random() * this.map.length); if (this.map[n]) continue; const x = n % this.gw * 8 + 4, y = Math.floor(n / this.gw) * 8 + 4, d = Math.min(140, c.x === null ? 140 : Math.hypot(x - c.x, y - c.y), ...[...this.people.values()].filter(p => p.x !== null).map(p => Math.hypot(x - p.x, y - p.y) * 3)); if (y > WALL + 20 && d > far) { far = d; best = [x, y]; } }
+      if (best) this.fly2(b, ...best, false);
+    }
+    flutter(b, dt) {
+      b.age += dt;
+      if (b.mode === 'fly') {
+        b.f = Math.min(1, b.f + dt / b.T); const u = b.f; b.x = b.from[0] + (b.to[0] - b.from[0]) * u; b.y = b.from[1] + (b.to[1] - b.from[1]) * u; b.up = Math.sin(u * Math.PI) * 26;
+        if (u >= 1) { if (b.last) { this.bird = null; return; } b.mode = 'sit'; b.t = 0; b.up = 0; if (!b.seen) { b.seen = true; this.anyone('bird'); } }
+        return;
+      }
+      b.t += dt; const c = this.cat, near = this.catName && c.x !== null && !c.den && Math.hypot(c.x - b.x, c.y - b.y) < 24;
+      if (near || b.t > 14 || b.age > 70) { for (let i = 0; i < (near ? 5 : 0); i++) this.bits.push({ x: b.x, y: b.y - 6, vx: (Math.random() - .5) * 50, vy: -20 - Math.random() * 20, c: i % 2 ? '#cfd6e2' : '#8d93a3', t: .9 + Math.random() * .5, s: Math.random() * 6 }); if (--b.hops <= 0 || b.age > 70) this.fly2(b, ...b.home, true); else this.perch(b); }
+    }
+    drawBird(b, t) {
+      const x = Math.round(b.x), up = Math.round(b.up || 0), y = Math.round(b.y) - up, s = b.right ? 1 : -1, r = (...a) => this.r(...a), px = (c, a, q, w = 1, h = 1) => r(c, s > 0 ? x + a : x - a - w + 1, y + q, w, h);
+      if (b.mode === 'fly') {
+        if (!b.last && b.f > .15) r('rgba(30,12,16,.25)', x - 3, Math.round(b.y), 7, 1); const w = Math.floor(t * 14) % 2;
+        px(INK, -5, -7, 11, 5); px('#8d93a3', -4, -6, 9, 3); px(INK, 5, -10, 4, 5); px('#5f7fa8', 6, -9, 2, 3); px('#f2a03c', 9, -8, 2, 1); px(INK, -8, -6, 3, 3); px('#6d7288', -7, -5, 2, 1);
+        if (w) { px(INK, -3, -14, 6, 8); px('#b9c0cf', -2, -13, 4, 7); } else { px(INK, -3, -4, 6, 5); px('#b9c0cf', -2, -4, 4, 4); } return;
+      }
+      const peck = t && t * 1.3 % 2 < .35 ? 3 : 0, bob = t && !peck ? Math.floor(t * 3) % 2 : 0; r('rgba(30,12,16,.3)', x - 4, y, 9, 1);
+      px(INK, -5, -7, 10, 6); px('#8d93a3', -4, -6, 8, 4); px('#6d7288', -3, -5, 5, 2); px('#e0e5ee', -4, -3, 7, 1); px(INK, -7, -6, 2, 3); px('#e07a5f', -1, -1, 1, 1); px('#e07a5f', 1, -1, 1, 1);
+      px(INK, 2 + bob, -11 + peck, 5, 6); px('#5f7fa8', 3 + bob, -10 + peck, 3, 4); px('#6fbf9a', 3 + bob, -7 + peck, 3, 1); px(INK, 5 + bob, -9 + peck); px('#f2a03c', 7 + bob, -8 + peck, 2, 1);
+    }
+    drawGuest(t) {
+      const p = this.guest, x = Math.round(p.x), y = Math.round(p.y), f = p.path.length && t ? 1 + Math.floor(t * 7) % 2 : 0, r = (...a) => this.r(...a), ob = (...a) => this.ob(...a); r('rgba(30,12,16,.3)', x - 7, y - 2, 14, 3);
+      this.g.drawImage(sprite(p.look, p.dir, f, false, '', false), x - 12, y - 28);
+      const h = y - 25; ob('#d6453a', x - 7, h - 1, 14, 5, '#ff8d7e'); if (p.dir === 'front') { r(INK, x - 7, h + 4, 14, 2); r('#a8322a', x - 6, h + 4, 12, 1); r('#fff', x - 1, h, 3, 2); } else if (p.dir !== 'back') { const s = p.dir === 'left' ? -1 : 1; r(INK, x + (s < 0 ? -11 : 6), h + 2, 5, 3); r('#a8322a', x + (s < 0 ? -10 : 6), h + 3, 4, 1); }
+      if (p.box && p.dir !== 'back') ob('#d9b98a', x - 9, y - 13, 19, 5, '#ecd3ab', '#a9855a'); else if (p.box) { r(INK, x - 10, y - 12, 2, 5); r(INK, x + 9, y - 12, 2, 5); r('#d9b98a', x - 9, y - 11, 1, 3); r('#d9b98a', x + 9, y - 11, 1, 3); }
+    }
+    get candles() { // where candles stand during a power cut
+      const at = []; for (const p of this.people.values()) if (p.a.status !== 'idle' && !p.path.length) { const d = this.desk(p.seat); at.push([d.x + 13, d.y + 9]); }
+      if (this.snack) at.push([this.snack.x + 1, this.snack.y + 2], [this.snack.x + 17, this.snack.y + 2]); if (this.game) at.push([this.game.x + 1, this.game.y - 45]); return at;
+    }
+    drawCakes(t) { // on the desk of whoever has a birthday
+      for (const p of this.people.values()) if (p.cake) {
+        const d = this.desk(p.seat), x = d.x - 21, y = d.y + 11, r = (...a) => this.r(...a), ob = (...a) => this.ob(...a);
+        for (const [i, c] of [[0, '#e4572e'], [1, '#ffd36b'], [2, '#7cc8ff']]) { const s = t ? Math.round(Math.sin(t * .9 + i * 2)) : 0, a = d.x - 36 + i * 5 + s, b = d.y - 31 - [0, 7, 2][i]; for (let j = 0; j < 9; j++) r('#d8cdb8', Math.round(a + 2 + (d.x - 31 - a - 2) * j / 9), b + 9 + Math.round((d.y + 2 - b - 9) * j / 9), 1, 3); r(INK, a - 1, b + 1, 9, 7); r(INK, a + 1, b - 1, 5, 11); r(c, a, b + 1, 7, 6); r(c, a + 1, b, 5, 8); r('rgba(255,255,255,.7)', a + 1, b + 1, 2, 2); }
+        ob('#ffb3d1', x - 8, y - 5, 17, 9, '#ffe3ee', '#d97aa3'); r('#fff', x - 7, y - 4, 15, 2); for (let i = 0; i < 4; i++) r('#fff', x - 6 + i * 4, y - 2, 2, 1 + i % 2); r('#8a4b32', x - 7, y + 1, 15, 1);
+        for (let i = 0; i < 3; i++) { r(['#7cc8ff', '#ffd36b', '#7fd08a'][i], x - 4 + i * 4, y - 9, 1, 4); r('#ffb13c', x - 4 + i * 4, y - 11 - (t ? Math.floor(t * 5 + i) % 2 : 0), 1, 2); }
       }
     }
 
@@ -948,7 +1042,7 @@
     puff(b) { for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28, v = 14 + Math.random() * 26; this.bits.push({ x: b.x, y: b.y - 3, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 14, c: ['#fff8ea', '#d8cdb8', '#ff8d7e'][i % 3], t: .5 + Math.random() * .4, s: 0 }); } }
     get prey() { // the bug the cat is after: a beaten one first, otherwise only now and then
       const c = this.cat, by = (a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y);
-      return this.bugs.filter(b => b.over).sort(by)[0] || (c.hunt > 0 && this.bugs.slice().sort(by)[0]) || null;
+      return this.bugs.filter(b => b.over).sort(by)[0] || (c.hunt > 0 && this.bugs.slice().sort(by)[0]) || (this.bird && this.bird.mode === 'sit' && this.bird.t > 2.2 && this.bird) || null;
     }
     drawBug(b, t) {
       const x = Math.round(b.x), y = Math.round(b.y), go = b.path.length, f = go ? Math.floor(t * (b.flee > 0 ? 18 : 9)) % 2 : 0, s = b.right ? 1 : -1, r = (...a) => this.r(...a);
@@ -1019,7 +1113,7 @@
     together(dt, free) { // the pizza and the dance break
       const calm = this.calm.matches, h = this.hour, meal = h >= 12 && h < 13.5 ? 'lunch' : h >= 19 && h < 20.5 ? 'dinner' : '', easy = free.filter(p => LOOSE.includes(p.act) && !p.spot[5] && !this.chatting(p) && !this.dozing(p));
       if (!meal) this.meal = '';
-      else if (this.meal !== meal && free.length) { this.meal = meal; this.pizza = { left: 6, t: 70, call: 1, ate: new Set() }; }
+      else if (this.meal !== meal && free.length) { this.meal = meal; if (calm) this.pizza = PIZZA(); else if (!this.guest) this.order(); }
       const z = this.pizza;
       if (z) {
         for (const p of easy) if (z.left && !z.ate.has(p) && this.near.includes(p.spot)) this.slice(p);
@@ -1122,7 +1216,7 @@
         r('#fff', Math.round(b.x - 27 + u * 54), Math.round(b.y + 9 + Math.sin(Math.floor(beat) * 2.4) * 5 * f - hop * 11), 2, 2);
         for (const [p, s, hit] of [[two[0], 1, back ? f > .82 : f < .18], [two[1], -1, back ? f < .18 : f > .82]]) { const px = Math.round(p.x + s * (hit ? 9 : 7)), py = Math.round(p.y - (hit ? 15 : 11)); r(INK, px - 2, py - 3, 5, 6); r(s > 0 ? '#e4572e' : '#3f6f9e', px - 1, py - 2, 3, 4); r('#c9a35c', px, py + 3, 1, 2); }
       }
-      if (this.game) { // the machine's screen and sign glow
+      if (this.game && this.power > .5) { // the machine's screen and sign glow
         const { x, y } = this.game, u = t * 1.4, on = Math.floor(t * 2) % 2;
         r('#141030', x - 8, y - 32, 16, 13); for (let i = 0; i < 6; i++) r('#8a86c8', x - 8 + (((i * 5 - Math.floor(t * 6)) % 16) + 16) % 16, y - 31 + i * 7 % 12);
         const cx = x - 1 + Math.round(Math.sin(u) * 4), cy = y - 25 + Math.round(Math.cos(u * .7) * 3); r('#a99cf0', cx - 2, cy + 1, 5, 1); r('#2c2a36', cx - 1, cy - 1, 3, 2); r('#e6f06a', cx - 1, cy); r('#e6f06a', cx + 1, cy);
@@ -1193,6 +1287,8 @@
       const shaking = [...this.people.values()].some(p => this.shaking(p)), list = this.things.filter(q => !(q.gift && shaking)).map(q => ({ y: q.base, f: () => g.drawImage(q.c, q.x, q.y) }));
       for (let i = 0; i < this.cols * this.rows; i++) { const d = this.desk(i); list.push({ y: d.y + 47, f: () => this.chair(d.x, d.y + 47, seated.has(i) && !this.up(seated.get(i))) }); }
       for (const p of this.people.values()) if (this.messy(p)) { const d = this.desk(p.seat); list.push({ y: d.y + 35.6, f: () => this.drawMess(p, d) }, { y: d.y + 34, f: () => this.drawMess(p, d, true) }); }
+      if (this.guest) list.push({ y: this.guest.y, f: () => this.drawGuest(t) });
+      if (this.bird) list.push({ y: this.bird.mode === 'fly' ? 1e4 : this.bird.y, f: () => this.drawBird(this.bird, t) });
       for (const b of this.bugs) list.push({ y: b.y, f: () => this.drawBug(b, t) });
       if (this.robot) list.push({ y: this.robot.y - .1, f: () => this.drawRobot(t) });
       if (this.places.tank) { const { x, y } = this.places.tank; list.push({ y: y + .1, f: () => { for (const [i, c, h] of [[0, '#ff8a3c', 19], [1, '#ffd36b', 16]]) { const u = Math.sin(t * (.5 + i * .17) + i * 2), a = Math.round(x + u * 12), b = y - h + Math.round(Math.sin(t * 1.3 + i) * 1), s = Math.cos(t * (.5 + i * .17) + i * 2) > 0 ? 1 : -1; this.r(c, a - 2, b - 1, 4, 3); this.r(c, a - s * 3 - (s < 0 ? 0 : 1), b - 1 + Math.floor(t * 4) % 2, 2, 2); this.r(INK, a + (s > 0 ? 1 : -2), b - 1); } for (let i = 0; i < 2; i++) { const f = t ? (t * .5 + i * .5) % 1 : .4; this.r('#d8f2ff', x + 7 + i, y - 16 - Math.floor(f * 7)); } } }); }
@@ -1207,10 +1303,12 @@
       this.lights(sky, seated, t);
       // screens and lampshades glow, so they are drawn after the light
       this.pen = g;
-      for (let i = 0; i < this.cols * this.rows; i++) { const d = this.desk(i), p = seated.get(i); this.screen(d.x - 13, d.y - 13, p && p.mood && p.a.status !== 'waiting' ? { ...p, a: { ...p.a, status: p.mood.ok ? 'done' : 'error' } } : p, t); if (jobs.get(i) === 'dev') this.second(d.x - 29, d.y - 10, p && p.a.status !== 'idle' ? p : null, t); if (p && p.a.status !== 'idle' && sky.dark > .15) { this.ob('#f0c862', d.x + 18, d.y - 10, 11, 7, '#ffeeb4'); } }
-      if (this.places.neon) { const { x, y } = this.places.neon, off = t && t % 11 > 10.7 && Math.floor(t * 20) % 2; if (!off) spell((...a) => this.r(...a), NEON, x - 7, y - 14, { p: '#ff8ac4', b: '#9fdcff', y: '#ffe08a' }); }
-      this.festive(t);
+      for (let i = 0; i < this.cols * this.rows; i++) { const d = this.desk(i), p = this.power > .5 ? seated.get(i) : null; this.screen(d.x - 13, d.y - 13, p && p.mood && p.a.status !== 'waiting' ? { ...p, a: { ...p.a, status: p.mood.ok ? 'done' : 'error' } } : p, t); if (jobs.get(i) === 'dev') this.second(d.x - 29, d.y - 10, p && p.a.status !== 'idle' ? p : null, t); if (p && p.a.status !== 'idle' && sky.dark > .15) { this.ob('#f0c862', d.x + 18, d.y - 10, 11, 7, '#ffeeb4'); } }
+      this.drawCakes(t);
+      if (this.places.neon && this.power > .5) { const { x, y } = this.places.neon, off = t && t % 11 > 10.7 && Math.floor(t * 20) % 2; if (!off) spell((...a) => this.r(...a), NEON, x - 7, y - 14, { p: '#ff8ac4', b: '#9fdcff', y: '#ffe08a' }); }
+      if (this.power > .5) this.festive(t);
       this.playful(t);
+      if (this.power < .7) for (const [x, y] of this.candles) { this.r(INK, x - 2, y - 7, 5, 8); this.r('#fff3d6', x - 1, y - 6, 3, 6); this.r('#ffb13c', x - 1, y - 11, 3, 4); this.r('#fff6c8', x, y - 10 - Math.floor(t * 6 + x) % 2, 1, 3); }
       if (this.catName && sky.dark > .3 && this.cat.mode === 'sit' && !(this.robot && this.robot.on) && !this.cat.path.length && this.cat.love <= 0 && t % 3.7 >= .16) { const c = this.cat, x = Math.round(c.x) - 7, y = Math.round(c.y) - 13; this.r('#d9e85c', x + 3, y + 4, 1, 2); this.r('#d9e85c', x + 8, y + 4, 1, 2); }
       this.loose(t);
       for (const p of this.people.values()) if (p.x !== null) this.icon(p, t);
@@ -1366,15 +1464,16 @@
       l.globalCompositeOperation = 'source-over'; l.fillStyle = css(sky.light.map(v => v * 255)); l.fillRect(0, 0, W, H);
       l.globalCompositeOperation = 'lighter';
       const glow = (x, y, rx, ry, c, a) => { if (a < .02) return; const s = this.glow(c); l.globalAlpha = Math.min(1, a); l.drawImage(s, x - rx, y - ry, rx * 2, ry * 2); l.globalAlpha = 1; };
-      for (const [x, y, rx, ry, a] of this.lamps) glow(x, y, rx, ry, '255,176,96', a * d);
-      if (this.game) glow(this.game.x, this.game.y - 18, 34, 34, '190,130,255', .7 * d);
-      if (this.places.neon) glow(this.places.neon.x, this.places.neon.y - 6, 46, 40, '255,110,180', .75 * d + .08);
-      if (this.places.tank) glow(this.places.tank.x, this.places.tank.y - 16, 40, 30, '90,190,255', .8 * d);
+      const on = this.power, candles = on < 1 ? this.candles : []; for (const [x, y] of candles) glow(x, y - 8, 58, 46, '255,168,80', (1 - on) * (.82 + Math.sin(t * 7 + x) * .04 + Math.sin(t * 11.3 + y) * .03));
+      for (const [x, y, rx, ry, a] of this.lamps) glow(x, y, rx, ry, '255,176,96', a * d * on);
+      if (this.game) glow(this.game.x, this.game.y - 18, 34, 34, '190,130,255', .7 * d * on);
+      if (this.places.neon) glow(this.places.neon.x, this.places.neon.y - 6, 46, 40, '255,110,180', (.75 * d + .08) * on);
+      if (this.places.tank) glow(this.places.tank.x, this.places.tank.y - 16, 40, 30, '90,190,255', .8 * d * on);
       if (this.robot) glow(this.robot.x, this.robot.y - 6, 26, 20, '150,210,255', .7 * d);
       for (const [i, p] of seated) {
         if (p.a.status === 'idle') continue;
         const q = this.desk(i), c = { waiting: '255,205,70', error: '255,90,70', done: '110,230,150' }[p.a.status] || '130,190,255';
-        glow(q.x + 23, q.y + 2, 60, 50, '255,184,92', d); glow(q.x, q.y + 6, 44, 40, c, .5 * d + .12);
+        glow(q.x + 23, q.y + 2, 60, 50, '255,184,92', d * on); glow(q.x, q.y + 6, 44, 40, c, (.5 * d + .12) * on);
       }
       // sunlight or moonlight falling through the windows
       const h = this.hour, sun = h > 6 && h < 19, lean = sun ? (12.5 - h) / 9 : .28, a = (sun ? Math.max(0, .5 - Math.abs(h - 12.5) / 15) * .55 + .08 : .14 * d) * (1 - sky.air.cloud * .85);
@@ -1385,8 +1484,9 @@
       // a little bloom, so lamplight feels warm and not just less dark
       g.globalCompositeOperation = 'lighter';
       const bloom = (x, y, rx, ry, a) => { if (a < .02) return; g.globalAlpha = a; g.drawImage(this.glow('255,170,80'), x - rx, y - ry, rx * 2, ry * 2); };
-      for (const [i, p] of seated) if (p.a.status !== 'idle') { const q = this.desk(i); bloom(q.x + 23, q.y - 2, 40, 34, .26 * d); }
-      for (const [x, y, rx, ry] of this.lamps) bloom(x, y, rx * .8, ry * .8, .1 * d);
+      for (const [i, p] of seated) if (p.a.status !== 'idle') { const q = this.desk(i); bloom(q.x + 23, q.y - 2, 40, 34, .26 * d * on); }
+      for (const [x, y, rx, ry] of this.lamps) bloom(x, y, rx * .8, ry * .8, .1 * d * on);
+      for (const [x, y] of candles) bloom(x, y - 9, 26, 22, .3 * (1 - on));
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     }
     glow(c) { // a round light in visible steps, like old games
@@ -1519,7 +1619,7 @@
     }
   }
   AgentOffice.STATUS = STATUS;
-  AgentOffice.chime = chime;
+  AgentOffice.chime = chime; AgentOffice.birthday = birthday;
   AgentOffice.LOOT = LOOT; AgentOffice.TROPHIES = TROPHIES; AgentOffice.HATS = Object.keys(HATS);
   const painter = g => { const r = (c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); }; return [r, (c, x, y, w, h, hi, lo) => { r(INK, x, y, w, h); r(c, x + 1, y + 1, w - 2, h - 2); if (hi) { r(hi, x + 1, y + 1, w - 2, 1); r(hi, x + 1, y + 1, 1, h - 2); } if (lo) { r(lo, x + 1, y + h - 2, w - 2, 1); r(lo, x + w - 2, y + 1, 1, h - 2); } }]; };
   /** A small picture of a reward, a trophy or the cat in a hat. dark = not earned yet. */

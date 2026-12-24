@@ -225,3 +225,20 @@ test('finished work earns things, counts older work once, and remembers the hat'
   await stop(); p = await start();
   assert.deepEqual([p.jobs, p.streak, p.hat], [10, 10, 'crown']); assert.ok(p.trophies.streak && p.trophies.crowd);
 });
+
+test('agents remember the day they first showed up, but passing sessions do not', { timeout: 60000 }, async t => {
+  const mem = fs.mkdtempSync(path.join(os.tmpdir(), 'born-')), port = 4396, at = `http://127.0.0.1:${port}`, then = new Date('2020-01-05T10:00:00').getTime(), recent = new Date(Date.now() - 864e5), pad = n => String(n).padStart(2, '0');
+  fs.mkdirSync(path.join(mem, 'days'));
+  fs.writeFileSync(path.join(mem, 'days', `${recent.getFullYear()}-${pad(recent.getMonth() + 1)}-${pad(recent.getDate())}.jsonl`), JSON.stringify({ t: 'job', id: 'tester', name: 'Tester', start: then, end: then + 5, busy: 5, ok: true }) + '\n');
+  const A = path.join(mem, 'Game'); fs.mkdirSync(path.join(A, '.claude/agents'), { recursive: true }); for (const n of ['tester', 'writer']) fs.writeFileSync(path.join(A, `.claude/agents/${n}.md`), `---\nname: ${n}\ndescription: x\n---\nHi`);
+  fs.writeFileSync(path.join(mem, 'progress.json'), JSON.stringify({ jobs: 7, hat: 'bow', streak: 0, trophies: {} })); // from before birthdays existed
+  const c = spawn(process.execPath, [path.join(root, 'server.js'), A], { env: { ...process.env, PORT: port, AGENT_OFFICE_MEMORY: mem } });
+  t.after(async () => { await new Promise(r => { c.on('exit', r); c.kill(); }); fs.rmSync(mem, { recursive: true, force: true }); });
+  for (let i = 0; i < 80; i++) { try { await fetch(at + '/api/progress'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+  await fetch(at + '/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: 'session-1234', status: 'working' }) });
+  await new Promise(r => setTimeout(r, 200));
+  const p = JSON.parse(fs.readFileSync(path.join(mem, 'progress.json'), 'utf8')), all = await (await fetch(at + '/api/agents')).json(), list = Array.isArray(all) ? all : all.agents;
+  assert.equal(p.jobs, 7);
+  for (const a of list) assert.equal(Boolean(a.born), Boolean(a.hired || a.main), a.id);
+  assert.equal(list.find(a => a.id === 'tester').born, then); assert.ok(list.find(a => a.id === 'writer').born > then); assert.equal(p.met['session-1234'], undefined);
+});

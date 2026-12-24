@@ -106,6 +106,12 @@ When a test run or build fails, a small red bug crawls out of that agent's desk.
 
 Agents also comment on their work now and then, for example when they change the same file for the fifth time. The lines are ready-made and only the file name is filled in, so this uses no tokens.
 
+## Surprises
+
+A courier brings the pizza. About once per office day something else happens: a pigeon flies in and Kylf wants it, or the power goes out for a moment and everybody lights candles. The power never goes out while an agent needs you, and it comes back at once if one does.
+
+Agents have birthdays too, counted from the day they first showed up: every month in the first year, then every year. There is a cake on the desk and a small party.
+
 ## Trophies
 
 Finished jobs earn things for the office: a fish tank at 10, a hat for Kylf at 25, a neon sign at 50, a record player at 100, a golden arcade machine at 200 and a statue at 400. Click **Trophies** to see what is next and to pick the hat. There are also trophies for special moments, like ten test runs in a row without a failure. Work from before counts too, as far as the day log goes back.

@@ -412,9 +412,10 @@ small{font-weight:400;color:var(--soft);font-size:14px}
     office.finished = pretend(0).jobs;
     office.progress = { jobs: 97, hat: 'santa', trophies: { green: Date.now() - 9 * 864e5, fixed: Date.now() - 4 * 864e5, crowd: Date.now() - 2 * 864e5 } };
     const T = F.TEMPLATES;
+    const now = new Date(), quarter = new Date(now.getFullYear(), now.getMonth() - 3, Math.min(now.getDate(), new Date(now.getFullYear(), now.getMonth() - 2, 0).getDate()), 9); // somebody has a birthday in the demo
     join({ id: 'claude-a', name: 'Claude: SpaceGame', role: 'Claude Code session in SpaceGame', hired: false }, { status: 'working', task: 'Editing PlayerController.cs', tool: 'Edit' });
     join({ id: 'claude-b', name: 'Claude: FarmGame', role: 'Claude Code session in FarmGame', hired: false }, { status: 'thinking', task: 'Looking at the result' });
-    [[1, 'idle'], [2, 'waiting', 'Should jumping use coyote time?'], [3, 'working', 'Running Unity tests', 'Bash'], [4, 'working', 'Searching the web', 'WebSearch'], [5, 'idle']].forEach(([i, status, task = '', tool = '']) => join({ ...T[i], id: F.slug(T[i].name) }, { status, task, tool }));
+    [[1, 'idle'], [2, 'waiting', 'Should jumping use coyote time?'], [3, 'working', 'Running Unity tests', 'Bash'], [4, 'working', 'Searching the web', 'WebSearch'], [5, 'idle']].forEach(([i, status, task = '', tool = '']) => join({ ...T[i], id: F.slug(T[i].name), born: i === 3 ? quarter.getTime() : undefined }, { status, task, tool }));
     if (!Object.keys(office.mess).length) office.agents.forEach((q, i) => { office.mess[q.id] = { n: [5, 8, 1, 4, 9, 6, 2][i] || 2, balls: i === 4 ? 2 : 0, w: 0 }; });
     $('note').textContent = 'This is a demo with pretend agents and pretend projects.';
     render();
