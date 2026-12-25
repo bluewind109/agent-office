@@ -14,6 +14,8 @@ node install.js --remove "D:/Games/ProjectA"
 
 The hook never blocks Claude. When the office is closed, it leaves short notes in the `memory` folder, so the office knows who is busy when you open it again.
 
+When it opens, the office also reads Claude Code's own session files in your `.claude` folder, so agents that started before the project was connected show up too. It only reads them, and nothing leaves your computer.
+
 ### Without the app, on any system
 
 1. Put this folder somewhere outside your Unity projects.

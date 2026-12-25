@@ -4,6 +4,7 @@ const { spawn, spawnSync } = require('node:child_process');
 require('../public/factory.js');
 const F = globalThis.AgentFactory, { translate } = require('../hooks/claude-code.js'), { apply, EVENTS } = require('../install.js');
 process.env.AGENT_OFFICE_MEMORY = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-'));
+process.env.CLAUDE_CONFIG_DIR = path.join(process.env.AGENT_OFFICE_MEMORY, 'no-claude'); // the tests must not see your own sessions
 process.on('exit', () => fs.rmSync(process.env.AGENT_OFFICE_MEMORY, { recursive: true, force: true }));
 const root = path.join(__dirname, '..'), PORT = 4391, url = `http://127.0.0.1:${PORT}`;
 
@@ -208,6 +209,35 @@ test('the main agent waits for its helpers, and the day log adds up', { timeout:
   const list = await json('/api/days'); assert.ok(!list.includes(old)); assert.equal(list.length, 3); assert.equal(list[2], day);
   assert.equal((await fetch(base + '/api/days/..%2f..%2fstate')).status, 404);
   assert.equal(await main(), 'holding|Getting the result'); await new Promise(r => setTimeout(r, 11500)); assert.equal(await main(), 'idle|'); // then it takes a break
+});
+
+test('agents that were at work before the office opened show up, and leave when they finish', { timeout: 60000 }, async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'before-')), A = path.join(tmp, 'SpaceGame'), claude = path.join(tmp, 'claude'), port = 4398, at = `http://127.0.0.1:${port}`;
+  fs.mkdirSync(path.join(A, '.claude/agents'), { recursive: true }); fs.writeFileSync(path.join(A, '.claude/agents/qa.md'), '---\nname: qa\ndescription: x\n---\nHi');
+  const write = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, v); };
+  const session = (id, pid, status) => write(path.join(claude, 'sessions', `${id}.json`), JSON.stringify({ pid, sessionId: id, cwd: A, status }));
+  const helper = (sid, id, type, last, meta) => { const f = path.join(claude, 'projects/some-name', sid, 'subagents', `agent-${id}`); write(f + '.jsonl', last.map(l => JSON.stringify(l)).join('\n') + '\n{"type":"api-request"}\n'); write(f + '.meta.json', JSON.stringify({ agentType: type, ...meta })); return f; };
+  const ask = { type: 'user', message: { content: 'Test it' } }, bash = { type: 'assistant', message: { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'Bash', input: { command: 'x', description: 'Long test' } }] } }, end = { type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Ok' }] } };
+  const dead = spawnSync(process.execPath, ['-e', '']).pid;
+  session('live1111-a', process.pid, 'busy'); session('dead2222-b', dead, 'busy');
+  const qa = helper('live1111-a', 'q1', 'qa', [ask, bash]), writer = helper('live1111-a', 'w1', 'writer', [ask]), audio = helper('live1111-a', 'a1', 'audio', [ask, bash]);
+  helper('live1111-a', 'f1', 'finished', [ask, bash], { finished: true }); helper('live1111-a', 'e1', 'ended', [ask, end]);
+  helper('live1111-a', 'i1', 'stopped', [bash, { type: 'user', message: { content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } }]);
+  const old = helper('live1111-a', 'o1', 'silent', [ask]); fs.utimesSync(old + '.jsonl', new Date(), new Date(Date.now() - 20 * 60e3));
+  helper('dead2222-b', 'd1', 'crashed', [ask, bash]);
+  write(path.join(claude, 'sessions/junk.json'), '{broken'); write(path.join(claude, 'sessions/null.json'), 'null'); helper('live1111-a', 'j1', 'junk', [null, { type: 'user', message: null }, 5]); write(path.join(claude, 'projects/some-name/live1111-a/subagents/agent-n1.jsonl'), 'junk');
+  const c = spawn(process.execPath, [path.join(root, 'server.js'), A], { env: { ...process.env, PORT: port, AGENT_OFFICE_MEMORY: path.join(tmp, 'memory'), CLAUDE_CONFIG_DIR: claude } });
+  t.after(async () => { await new Promise(r => { c.once('exit', r); c.kill(); }); fs.rmSync(tmp, { recursive: true, force: true }); });
+  await new Promise(r => c.stdout.once('data', r));
+  const who = async () => Object.fromEntries((await (await fetch(at + '/api/agents')).json()).map(a => [a.id, `${a.status}|${a.task}`]));
+  const until = async (id, re) => { let w; for (let i = 0; i < 60; i++) { w = await who(); if (re.test(w[id])) return w; await new Promise(r => setTimeout(r, 100)); } assert.match(w[id], re); };
+  assert.deepEqual(await who(), { 'main-spacegame': 'thinking|Already at work', qa: 'working|Long test', writer: 'thinking|Already at work', audio: 'working|Long test', junk: 'thinking|Already at work' });
+  // the hook takes over as soon as it speaks, whatever the files say
+  await fetch(at + '/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: 'audio', run: 'a1', project: A, session: 'session-live1111', status: 'waiting', task: 'May I?' }) });
+  fs.writeFileSync(audio + '.meta.json', '{"agentType":"audio","finished":true}'); fs.writeFileSync(qa + '.meta.json', '{"agentType":"qa","finished":true}');
+  let w = await until('qa', /^done/); assert.equal(w.audio, 'waiting|May I?'); assert.equal(w.writer, 'thinking|Already at work');
+  session('live1111-a', dead, 'busy'); w = await until('writer', /^idle/); // Claude Code was closed: nobody finished anything
+  const jobs = fs.readFileSync(path.join(tmp, 'memory/days', fs.readdirSync(path.join(tmp, 'memory/days'))[0]), 'utf8').trim().split('\n').map(l => JSON.parse(l)); assert.deepEqual(jobs.filter(j => j.ok).map(j => j.id), ['qa']);
 });
 
 test('finished work earns things, counts older work once, and remembers the hat', { timeout: 60000 }, async t => {
