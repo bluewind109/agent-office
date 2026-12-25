@@ -5,7 +5,7 @@
 // The result is dist/Agent-office-windows.zip. It never includes your project list or your memory folder.
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), { spawnSync } = require('node:child_process');
-const FILES = ['Agent office.exe', 'Start office.bat', 'README.md', 'package.json', 'server.js', 'start.js', 'install.js', 'bundle.js', 'hooks', 'public', 'clients', 'examples', 'docs/guide.md'];
+const FILES = ['Agent office.exe', 'Start office.bat', 'README.md', 'package.json', 'server.js', 'start.js', 'install.js', 'bundle.js', 'sessions.js', 'hooks', 'public', 'clients', 'examples', 'docs/guide.md'];
 
 function pack(exe = process.execPath, out = path.join(__dirname, 'dist')) {
   const head = Buffer.alloc(2); try { const f = fs.openSync(exe, 'r'); fs.readSync(f, head, 0, 2, 0); fs.closeSync(f); } catch { throw new Error(`There is no file at ${exe}`); }

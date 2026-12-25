@@ -6,6 +6,7 @@
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 require('./public/factory.js');
 const { bundle } = require('./bundle.js');
+const { atWork } = require('./sessions.js');
 const { slug, title, toMarkdown, parse } = globalThis.AgentFactory;
 
 const PORT = Number(process.env.PORT || 4141);
@@ -27,7 +28,8 @@ const watchers = new Set();
 
 // How long an agent may stay silent before the office assumes it stopped. One long command
 // sends nothing until it ends, and an agent that waits for you may wait all day.
-const patience = a => (a.status === 'waiting' || a.status === 'holding' ? Math.max(STALE, 12 * 3600e3) : a.status === 'working' && a.tool ? Math.max(STALE, 3 * 3600e3) : STALE);
+const COMMAND = Math.max(STALE, 3 * 3600e3);
+const patience = a => (a.status === 'waiting' || a.status === 'holding' ? Math.max(STALE, 12 * 3600e3) : a.status === 'working' && a.tool ? COMMAND : STALE);
 
 const send = m => { for (const w of watchers) w.write(`data: ${JSON.stringify(m)}\n\n`); };
 const cut = (v, n) => (v === undefined || v === null ? undefined : String(v).replace(/\s+/g, ' ').trim().slice(0, n));
@@ -159,9 +161,32 @@ function recall() {
     try { const a = event(e, Number(e.at) || Date.now()); if (a.id && agents.has(a.id)) agents.get(a.id).updated = Number(e.at) || Date.now(); } catch {}
   }
   for (const a of agents.values()) if (a.status === 'done' || (a.status !== 'idle' && Date.now() - a.updated > patience(a))) { end(a); put(a.id, { status: 'idle', task: '', tool: '', runs: 0 }); }
+  arrive();
   for (const a of agents.values()) if (a.main || /^session-/.test(a.id)) settle(a.id);
   countToday(); clean(); ready = true; save();
 }
+// ---- agents that were at work before the office opened, and that the hook has not told us about
+const found = new Map();     // run or session -> its event. Followed until the hook speaks up or the work ends.
+const keyOf = e => String(e.run || e.agent);
+const deskOf = e => { const own = slug(e.agent), p = projectOf(e.project); return e.main && p.session === own ? p.main : own; };
+const sessions = () => { try { return atWork(inCommand => (inCommand ? COMMAND : STALE)).filter(e => projectOf(e.project)); } catch { return []; } }; // never a reason not to open
+function arrive() {
+  for (const e of sessions()) {
+    if (e.status === 'done' || (e.run ? runs.get(deskOf(e))?.has(e.run) : !['idle', 'done'].includes(agents.get(deskOf(e))?.status || 'idle'))) continue; // finished, or known already
+    event(e); found.set(keyOf(e), e);
+  }
+}
+function follow() {
+  if (!found.size) return;
+  const now = new Map(sessions().map(e => [keyOf(e), e]));
+  for (const [key, old] of found) {
+    const e = now.get(key);
+    if (!e || e.status === 'done') { event(e || { ...old, status: 'idle', task: '', tool: '' }); found.delete(key); } // gone without finishing: a break, not a finished job
+    else if (e.status !== old.status || e.task !== old.task) { event(e); found.set(key, e); }
+    else { const a = agents.get(deskOf(e)); if (a) a.updated = Date.now(); } // still busy with the same thing
+  }
+}
+
 /** An agent went silent for too long: close its jobs, counting only the time up to its last news. */
 function end(a) { runs.delete(a.id); forget(a.id); for (const [key, j] of jobs) if (j.id === a.id) { j.on = false; track(key, a.id, 'idle', j.last); } }
 process.on('exit', save);
@@ -312,7 +337,7 @@ const server = http.createServer(async (req, res) => {
       res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()], day: countToday(), progress: progress && shown() })}\n\n`);
       watchers.add(res); req.on('close', () => watchers.delete(res)); return;
     }
-    if (at === 'POST /api/events') return json(200, event(await body(req)));
+    if (at === 'POST /api/events') { const e = await body(req), a = event(e); found.delete(keyOf(e)); return json(200, a); }
     if (at === 'GET /api/progress') return json(200, shown());
     if (at === 'POST /api/progress') return json(200, wear(await body(req)));
     if (at === 'POST /api/agents') return json(201, hire(await body(req)));
@@ -325,7 +350,7 @@ const server = http.createServer(async (req, res) => {
 scan();
 server.once('listening', recall); // only the office that got the port may read the notes
 setInterval(() => {
-  scan(); countToday();
+  scan(); countToday(); follow();
   for (const [boss, t] of leaving) if (Date.now() > t) { leaving.delete(boss); if (agents.get(boss)?.status === 'holding' && !awaits(boss).length) put(boss, { status: 'idle', task: '' }); }
   for (const w of watchers) w.write(': hi\n\n');
   for (const a of agents.values()) {
